@@ -88,7 +88,7 @@ export function MobileBottomNav({ role }: MobileBottomNavProps) {
       className={cn(
         "fixed bottom-0 inset-x-0 z-30 md:hidden border-t backdrop-blur-lg select-none",
         isDoctor
-          ? "bg-white/95 border-slate-200/90 text-slate-700 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
+          ? "bg-[#f6fbf9]/95 border-emerald-200/80 text-slate-700 shadow-[0_-4px_16px_rgba(15,23,42,0.06)]"
           : isResearcher
             ? "bg-white/95 border-fuchsia-100 text-[#4a044e] shadow-[0_-4px_16px_rgba(74,4,78,0.06)]"
             : "bg-card/95 border-border text-card-foreground shadow-[0_-4px_16px_rgba(0,0,0,0.06)]"

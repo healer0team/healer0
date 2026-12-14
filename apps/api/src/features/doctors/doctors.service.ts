@@ -262,6 +262,7 @@ export async function getDoctorDirectoryService(filters?: {
   availableToday?: boolean;
 }): Promise<DoctorDirectoryItem[]> {
   const doctors = await db.query.doctorProfiles.findMany({
+    where: eq(doctorProfiles.verificationStatus, 'verified'),
     columns: { id: true, userId: true, specialization: true, licenseNumber: true, hospitalAffiliation: true },
   });
 

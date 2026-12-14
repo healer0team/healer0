@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useSidebarStore } from "@/hooks/use-sidebar-store";
+import { Lock } from "lucide-react";
 
 interface SidebarNavLinkProps {
   href: string;
@@ -11,10 +12,11 @@ interface SidebarNavLinkProps {
   label: string;
   isCollapsed?: boolean;
   isSubItem?: boolean;
+  locked?: boolean;
   onClick?: () => void;
 }
 
-export function SidebarNavLink({ href, icon, label, isCollapsed, isSubItem, onClick }: SidebarNavLinkProps) {
+export function SidebarNavLink({ href, icon, label, isCollapsed, isSubItem, locked, onClick }: SidebarNavLinkProps) {
   const pathname = usePathname();
   const { setMobileOpen } = useSidebarStore();
   const isBaseDashboard = ['/patient', '/doctor', '/researcher', '/admin', '/super-admin'].includes(href);
@@ -44,7 +46,8 @@ export function SidebarNavLink({ href, icon, label, isCollapsed, isSubItem, onCl
             : isActive
               ? "bg-secondary text-secondary-foreground font-semibold"
               : "text-muted-foreground hover:bg-muted hover:text-foreground",
-        isCollapsed && "justify-center px-2"
+        isCollapsed && "justify-center px-2",
+        locked && "opacity-65"
       )}
     >
       {/* Active indicator bar */}
@@ -64,7 +67,12 @@ export function SidebarNavLink({ href, icon, label, isCollapsed, isSubItem, onCl
       )}>
         {icon}
       </span>
-      {!isCollapsed && <span className="truncate tracking-tight">{label}</span>}
+      {!isCollapsed && (
+        <>
+          <span className="truncate tracking-tight flex-1">{label}</span>
+          {locked && <Lock className="w-3.5 h-3.5 shrink-0 text-slate-400" />}
+        </>
+      )}
     </Link>
   );
 }

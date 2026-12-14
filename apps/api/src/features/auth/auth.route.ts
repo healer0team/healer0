@@ -27,7 +27,7 @@ authRouter.get('/me', async (c) => {
   const { user } = session;
 
   let patientProfile: { id: string } | null = null;
-  let doctorProfile: { id: string } | null = null;
+  let doctorProfile: { id: string; verificationStatus: string } | null = null;
   let researcherProfile: { id: string; isActive?: boolean } | null = null;
 
   try {
@@ -38,7 +38,7 @@ authRouter.get('/me', async (c) => {
       }),
       db.query.doctorProfiles.findFirst({
         where: eq(doctorProfiles.userId, user.id),
-        columns: { id: true },
+        columns: { id: true, verificationStatus: true },
       }),
       db.query.researcherProfiles.findFirst({
         where: eq(researcherProfiles.userId, user.id),
@@ -57,11 +57,12 @@ authRouter.get('/me', async (c) => {
       .insert(doctorProfiles)
       .values({
         userId: user.id,
-        specialization: 'General Medicine',
-        licenseNumber: 'MD-ACTIVE',
+        specialization: user.role === 'super_admin' ? 'General Medicine' : 'Pending Verification',
+        licenseNumber: user.role === 'super_admin' ? 'MD-ACTIVE' : 'PENDING',
+        verificationStatus: user.role === 'super_admin' ? 'verified' : 'unverified',
       })
       .onConflictDoNothing()
-      .returning({ id: doctorProfiles.id });
+      .returning({ id: doctorProfiles.id, verificationStatus: doctorProfiles.verificationStatus });
     if (created) doctorProfile = created;
   }
 
@@ -109,6 +110,10 @@ authRouter.get('/me', async (c) => {
       isPatient: isPat,
       isDoctor: isDoc,
       isResearcher: isRes,
+      doctorVerificationStatus:
+        user.role === 'super_admin'
+          ? 'verified'
+          : doctorProfile?.verificationStatus ?? null,
     },
   });
 });
@@ -171,23 +176,16 @@ authRouter.post('/setup-profiles', async (c) => {
       .onConflictDoNothing();
 
     // Doctor profile is only created when the user explicitly registers as a clinician.
+    // Verification credentials are collected separately in the dashboard before unlocking clinical features.
     if (body.isDoctor === true) {
       await db
         .insert(doctorProfiles)
         .values({
           userId,
-          specialization:
-            typeof body.specialization === 'string'
-              ? body.specialization
-              : 'General Psychiatry',
-          licenseNumber:
-            typeof body.licenseNumber === 'string'
-              ? body.licenseNumber
-              : 'PENDING',
-          hospitalAffiliation:
-            typeof body.hospitalAffiliation === 'string'
-              ? body.hospitalAffiliation
-              : null,
+          specialization: 'Pending Verification',
+          licenseNumber: 'PENDING',
+          hospitalAffiliation: null,
+          verificationStatus: 'unverified',
         })
         .onConflictDoNothing();
 

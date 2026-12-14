@@ -140,3 +140,84 @@ export function createPrescription(data: any) {
     body: JSON.stringify(data),
   });
 }
+
+// Psychologist Verification
+export type DoctorVerificationStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
+
+export interface DoctorVerificationSubmission {
+  id: string;
+  doctorId: string;
+  userId: string;
+  nid: string;
+  fullName: string;
+  phoneNumber: string;
+  email: string;
+  organizationName: string;
+  areasOfExpertise: string;
+  yearsOfExperience: number;
+  cvFileName: string;
+  cvFileType: string;
+  cvUrl: string;
+  bscMscCertificateFileName: string;
+  bscMscCertificateFileType: string;
+  bscMscCertificateUrl: string;
+  trainingCertificateFileName: string;
+  trainingCertificateFileType: string;
+  trainingCertificateUrl: string;
+  status: 'pending' | 'verified' | 'rejected';
+  rejectionReason: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  accountUser?: {
+    id: string;
+    name: string;
+    email: string;
+    image: string | null;
+    createdAt: string;
+  } | null;
+}
+
+export interface DoctorVerificationStatusResponse {
+  verificationStatus: DoctorVerificationStatus;
+  submission: DoctorVerificationSubmission | null;
+}
+
+export function fetchDoctorVerificationStatus() {
+  return apiFetch<{ data: DoctorVerificationStatusResponse }>('/doctors/verification');
+}
+
+export async function submitDoctorVerification(formData: FormData) {
+  const res = await fetch(`${BASE_URL}/api/doctors/verification`, {
+    method: 'POST',
+    credentials: 'include',
+    body: formData,
+  });
+
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({ message: 'Verification submission failed' }));
+    throw new Error(error.message || `API error: ${res.status}`);
+  }
+
+  return res.json() as Promise<{ data: DoctorVerificationSubmission }>;
+}
+
+// Super Admin Verification Management
+export function fetchAdminDoctorVerifications(status?: string) {
+  const query = status && status !== 'all' ? `?status=${encodeURIComponent(status)}` : '';
+  return apiFetch<{ data: DoctorVerificationSubmission[] }>(`/doctors/admin/verifications${query}`);
+}
+
+export function approveDoctorVerification(id: string) {
+  return apiFetch<{ data: DoctorVerificationSubmission }>(`/doctors/admin/verifications/${id}/approve`, {
+    method: 'PATCH',
+  });
+}
+
+export function rejectDoctorVerification(id: string, reason?: string) {
+  return apiFetch<{ data: DoctorVerificationSubmission }>(`/doctors/admin/verifications/${id}/reject`, {
+    method: 'PATCH',
+    body: JSON.stringify({ reason }),
+  });
+}

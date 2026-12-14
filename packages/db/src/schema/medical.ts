@@ -18,6 +18,7 @@ export const doctorProfiles = pgTable('doctor_profiles', {
   specialization: text('specialization').notNull(),
   licenseNumber: text('license_number').notNull(),
   hospitalAffiliation: text('hospital_affiliation'),
+  verificationStatus: text('verification_status').notNull().default('unverified'), // unverified, pending, verified, rejected
   createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull().$onUpdate(() => new Date()),
 });

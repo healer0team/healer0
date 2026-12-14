@@ -2,6 +2,9 @@
 
 import { useSidebarStore } from "@/hooks/use-sidebar-store";
 import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { useSession } from "@/lib/auth-client";
+import { fetchDoctorVerificationStatus } from "@/lib/api/doctor";
 import { cn } from "@/lib/utils";
 import { 
   Users, Activity, Calendar, FileText, Settings, ShieldAlert, BookOpen, ShieldCheck, HeartPulse,
@@ -180,6 +183,18 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
   const isDoctor = resolvedRole === 'doctor' || pathname.startsWith('/doctor');
   const isResearcher = resolvedRole === 'researcher' || pathname.startsWith('/researcher');
 
+  const { data: session } = useSession();
+  const sessionRole = (session?.user as { role?: string } | undefined)?.role;
+  const { data: verificationData } = useQuery({
+    queryKey: ['doctor-verification-status'],
+    queryFn: () => fetchDoctorVerificationStatus(),
+    enabled: isDoctor && !!session?.user && sessionRole !== 'super_admin',
+  });
+  const isDoctorLocked =
+    isDoctor &&
+    sessionRole !== 'super_admin' &&
+    verificationData?.data?.verificationStatus !== 'verified';
+
   // Shared navigation items renderer
   const renderNavContent = (isCollapsed: boolean) => (
     <>
@@ -205,6 +220,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
                 icon={item.icon}
                 label={item.label}
                 isCollapsed={isCollapsed}
+                locked={isDoctorLocked}
               />
             );
           })}
@@ -233,6 +249,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
                 icon={item.icon}
                 label={item.label}
                 isCollapsed={isCollapsed}
+                locked={isDoctorLocked}
               />
             ))}
           </div>
@@ -252,6 +269,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
               icon={item.icon}
               label={item.label}
               isCollapsed={isCollapsed}
+              locked={isDoctorLocked}
             />
           ))}
         </div>
@@ -265,7 +283,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
       <aside className={cn(
         "hidden md:flex flex-col transition-all duration-300 select-none shrink-0",
         isDoctor 
-          ? "bg-white text-slate-800 border-r border-slate-200/80 shadow-xs" 
+          ? "bg-[#f6fbf9] text-slate-800 border-r border-emerald-200/70 shadow-xs" 
           : isResearcher
             ? "bg-white text-[#4a044e] border-r border-fuchsia-100 shadow-xs"
             : "bg-card text-card-foreground border-r border-border",
@@ -274,7 +292,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
         {/* Brand Header */}
         <div className={cn(
           "h-14 flex items-center px-4 shrink-0 justify-between border-b",
-          isDoctor ? "border-slate-200/80" : isResearcher ? "border-fuchsia-100" : "border-border"
+          isDoctor ? "border-emerald-200/70" : isResearcher ? "border-fuchsia-100" : "border-border"
         )}>
           <div className="flex items-center gap-3 overflow-hidden">
             <div className={cn(
@@ -321,7 +339,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
       <aside className={cn(
         "fixed inset-y-0 left-0 z-50 flex flex-col w-72 max-w-[85vw] shadow-2xl transition-transform duration-300 ease-in-out md:hidden select-none",
         isDoctor 
-          ? "bg-white text-slate-800 border-r border-slate-200" 
+          ? "bg-[#f6fbf9] text-slate-800 border-r border-emerald-200" 
           : isResearcher
             ? "bg-white text-[#4a044e] border-r border-fuchsia-100"
             : "bg-card text-card-foreground border-r border-border",
@@ -330,7 +348,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
         {/* Mobile Header with Brand & Close Button */}
         <div className={cn(
           "h-14 flex items-center px-4 shrink-0 justify-between border-b",
-          isDoctor ? "border-slate-200/80" : isResearcher ? "border-fuchsia-100" : "border-border"
+          isDoctor ? "border-emerald-200/70" : isResearcher ? "border-fuchsia-100" : "border-border"
         )}>
           <div className="flex items-center gap-3 overflow-hidden">
             <div className={cn(

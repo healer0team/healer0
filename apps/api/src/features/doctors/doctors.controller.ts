@@ -1,9 +1,22 @@
 import { Context } from 'hono';
+import { z } from 'zod';
 import { 
   getDoctorProfileByUserId, getOverviewStats, updateDoctorProfileService, 
   updateDoctorSettingsService, addQualificationService, getReviewsService,
   getDoctorDirectoryService, getPublicDoctorProfileById, listDoctorSpecializationsService
 } from './doctors.service';
+import {
+  getDoctorVerificationStatusService,
+  getExistingVerificationByUserId,
+  submitDoctorVerificationService,
+  getVerificationDocumentService,
+  listAllDoctorVerificationsService,
+  approveDoctorVerificationService,
+  rejectDoctorVerificationService,
+  type VerificationDocType,
+} from './doctors-verification.service';
+import { uploadVerificationDocument } from '../../infra/lib/storage';
+import { logger } from '../../infra/lib/logger';
 
 export async function getOverviewHandler(c: Context) {
   const user = c.get('user');
@@ -75,4 +88,191 @@ export async function getPublicDoctorProfileHandler(c: Context) {
 export async function listSpecializationsHandler(c: Context) {
   const specializations = await listDoctorSpecializationsService();
   return c.json({ data: specializations });
+}
+
+const verificationFieldsSchema = z.object({
+  nid: z.string().trim().min(4, 'NID is required'),
+  fullName: z.string().trim().min(2, 'Full name is required'),
+  phoneNumber: z.string().trim().min(6, 'Phone number is required'),
+  email: z.string().trim().email('Valid email is required'),
+  organizationName: z.string().trim().min(2, 'Current organization name is required'),
+  areasOfExpertise: z.string().trim().min(2, 'Areas of expertise is required'),
+  yearsOfExperience: z.coerce.number().int().min(0, 'Years of experience must be 0 or more').max(80),
+});
+
+export async function getVerificationStatusHandler(c: Context) {
+  const user = c.get('user');
+  const status = await getDoctorVerificationStatusService(user.id);
+  if (!status) {
+    return c.json({ error: 'Not Found', message: 'Doctor profile not found.' }, 404);
+  }
+  return c.json({ data: status });
+}
+
+export async function submitVerificationHandler(c: Context) {
+  const user = c.get('user');
+
+  try {
+    const body = await c.req.parseBody();
+    const parsed = verificationFieldsSchema.safeParse({
+      nid: body.nid,
+      fullName: body.fullName,
+      phoneNumber: body.phoneNumber,
+      email: body.email,
+      organizationName: body.organizationName,
+      areasOfExpertise: body.areasOfExpertise,
+      yearsOfExperience: body.yearsOfExperience,
+    });
+
+    if (!parsed.success) {
+      return c.json(
+        {
+          error: 'Validation Error',
+          message: parsed.error.issues[0]?.message || 'Invalid verification fields.',
+        },
+        400,
+      );
+    }
+
+    const existing = await getExistingVerificationByUserId(user.id);
+
+    const cvFile = body.cv instanceof File && body.cv.size > 0 ? body.cv : null;
+    const bscMscFile =
+      body.bscMscCertificate instanceof File && body.bscMscCertificate.size > 0
+        ? body.bscMscCertificate
+        : null;
+    const trainingFile =
+      body.trainingCertificate instanceof File && body.trainingCertificate.size > 0
+        ? body.trainingCertificate
+        : null;
+
+    if (!existing && (!cvFile || !bscMscFile || !trainingFile)) {
+      return c.json(
+        {
+          error: 'Validation Error',
+          message: 'CV, BSc/MSc certificate, and training completion certificate are all required.',
+        },
+        400,
+      );
+    }
+
+    const timestamp = Date.now();
+    const cvMeta = cvFile
+      ? await uploadVerificationDocument(`verifications/${user.id}/cv-${timestamp}-${cvFile.name}`, cvFile)
+      : {
+          fileName: existing!.cvFileName,
+          fileType: existing!.cvFileType,
+          fileUrl: existing!.cvFileUrl,
+        };
+
+    const bscMscMeta = bscMscFile
+      ? await uploadVerificationDocument(
+          `verifications/${user.id}/bsc-msc-${timestamp}-${bscMscFile.name}`,
+          bscMscFile,
+        )
+      : {
+          fileName: existing!.bscMscCertificateFileName,
+          fileType: existing!.bscMscCertificateFileType,
+          fileUrl: existing!.bscMscCertificateFileUrl,
+        };
+
+    const trainingMeta = trainingFile
+      ? await uploadVerificationDocument(
+          `verifications/${user.id}/training-${timestamp}-${trainingFile.name}`,
+          trainingFile,
+        )
+      : {
+          fileName: existing!.trainingCertificateFileName,
+          fileType: existing!.trainingCertificateFileType,
+          fileUrl: existing!.trainingCertificateFileUrl,
+        };
+
+    const saved = await submitDoctorVerificationService({
+      userId: user.id,
+      ...parsed.data,
+      cv: cvMeta,
+      bscMscCertificate: bscMscMeta,
+      trainingCertificate: trainingMeta,
+    });
+
+    return c.json({ data: saved }, 201);
+  } catch (err: unknown) {
+    logger.error({ err, userId: user.id }, 'Failed to submit doctor verification');
+    const message = err instanceof Error ? err.message : 'Failed to submit verification.';
+    return c.json({ error: 'Bad Request', message }, 400);
+  }
+}
+
+export async function getVerificationFileHandler(c: Context) {
+  const user = c.get('user');
+  const verificationId = c.req.param('verificationId');
+  const docType = c.req.param('docType') as VerificationDocType;
+
+  if (!['cv', 'bscMscCertificate', 'trainingCertificate'].includes(docType)) {
+    return c.json({ error: 'Bad Request', message: 'Invalid document type.' }, 400);
+  }
+
+  try {
+    const doc = await getVerificationDocumentService(verificationId, docType);
+    if (!doc) {
+      return c.json({ error: 'Not Found', message: 'Document not found.' }, 404);
+    }
+
+    if (doc.userId !== user.id && user.role !== 'super_admin') {
+      return c.json({ error: 'Forbidden', message: 'Access denied.' }, 403);
+    }
+
+    if (doc.fileUrl.startsWith('http://') || doc.fileUrl.startsWith('https://')) {
+      return c.redirect(doc.fileUrl);
+    }
+
+    const marker = ';base64,';
+    const markerIdx = doc.fileUrl.indexOf(marker);
+    if (!doc.fileUrl.startsWith('data:') || markerIdx === -1) {
+      return c.json({ error: 'Not Found', message: 'Invalid stored file format.' }, 404);
+    }
+
+    const contentType = doc.fileUrl.slice(5, markerIdx) || doc.fileType || 'application/octet-stream';
+    const base64Data = doc.fileUrl.slice(markerIdx + marker.length);
+    const buffer = Buffer.from(base64Data, 'base64');
+
+    return new Response(new Uint8Array(buffer), {
+      status: 200,
+      headers: {
+        'Content-Type': contentType,
+        'Content-Length': String(buffer.length),
+        'Content-Disposition': `inline; filename="${encodeURIComponent(doc.fileName)}"`,
+      },
+    });
+  } catch (err: unknown) {
+    logger.error({ err, verificationId, docType }, 'Failed to serve verification document');
+    return c.json({ error: 'Internal Server Error', message: 'Failed to load document.' }, 500);
+  }
+}
+
+export async function listAdminVerificationsHandler(c: Context) {
+  const status = c.req.query('status');
+  const data = await listAllDoctorVerificationsService(status);
+  return c.json({ data });
+}
+
+export async function approveVerificationHandler(c: Context) {
+  const user = c.get('user');
+  const id = c.req.param('id');
+  const updated = await approveDoctorVerificationService(id, user.id);
+  if (!updated) {
+    return c.json({ error: 'Not Found', message: 'Verification request not found.' }, 404);
+  }
+  return c.json({ data: updated });
+}
+
+export async function rejectVerificationHandler(c: Context) {
+  const user = c.get('user');
+  const id = c.req.param('id');
+  const body = await c.req.json().catch(() => ({} as { reason?: string }));
+  const updated = await rejectDoctorVerificationService(id, user.id, body.reason);
+  if (!updated) {
+    return c.json({ error: 'Not Found', message: 'Verification request not found.' }, 404);
+  }
+  return c.json({ data: updated });
 }

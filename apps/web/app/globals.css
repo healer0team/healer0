@@ -345,62 +345,62 @@
 }
 
 @layer base {
-  /* Hospital Light Theme for Doctor Dashboard ONLY */
+  /* Hospital Soft Green-ish Clinical Theme for Doctor Dashboard ONLY */
   .doctor-theme,
   .dark .doctor-theme,
   html.dark .doctor-theme,
   html.dark body .doctor-theme,
   [data-theme='dark'] .doctor-theme {
-    --background: #f8fafc !important;
-    --foreground: #0f172a !important;
+    --background: #eef7f4 !important;
+    --foreground: #0f2922 !important;
     
-    --card: #ffffff !important;
-    --card-foreground: #0f172a !important;
+    --card: #f7fbf9 !important;
+    --card-foreground: #0f2922 !important;
     
-    --popover: #ffffff !important;
-    --popover-foreground: #0f172a !important;
+    --popover: #f7fbf9 !important;
+    --popover-foreground: #0f2922 !important;
     
     --primary: #0d9488 !important;
     --primary-foreground: #ffffff !important;
     
-    --secondary: #f1f5f9 !important;
-    --secondary-foreground: #334155 !important;
+    --secondary: #e2f1ec !important;
+    --secondary-foreground: #134e4a !important;
     
-    --muted: #f1f5f9 !important;
-    --muted-foreground: #64748b !important;
+    --muted: #e6f3ee !important;
+    --muted-foreground: #4b6b63 !important;
     
-    --accent: #f0fdfa !important;
+    --accent: #d9f2ea !important;
     --accent-foreground: #0f766e !important;
     
     --destructive: #ef4444 !important;
     --destructive-foreground: #ffffff !important;
     
-    --border: #e2e8f0 !important;
-    --input: #e2e8f0 !important;
+    --border: #cde5dc !important;
+    --input: #cde5dc !important;
     --ring: #0d9488 !important;
 
-    --color-background: #f8fafc !important;
-    --color-foreground: #0f172a !important;
-    --color-card: #ffffff !important;
-    --color-card-foreground: #0f172a !important;
-    --color-popover: #ffffff !important;
-    --color-popover-foreground: #0f172a !important;
+    --color-background: #eef7f4 !important;
+    --color-foreground: #0f2922 !important;
+    --color-card: #f7fbf9 !important;
+    --color-card-foreground: #0f2922 !important;
+    --color-popover: #f7fbf9 !important;
+    --color-popover-foreground: #0f2922 !important;
     --color-primary: #0d9488 !important;
     --color-primary-foreground: #ffffff !important;
-    --color-secondary: #f1f5f9 !important;
-    --color-secondary-foreground: #334155 !important;
-    --color-muted: #f1f5f9 !important;
-    --color-muted-foreground: #64748b !important;
-    --color-accent: #f0fdfa !important;
+    --color-secondary: #e2f1ec !important;
+    --color-secondary-foreground: #134e4a !important;
+    --color-muted: #e6f3ee !important;
+    --color-muted-foreground: #4b6b63 !important;
+    --color-accent: #d9f2ea !important;
     --color-accent-foreground: #0f766e !important;
     --color-destructive: #ef4444 !important;
     --color-destructive-foreground: #ffffff !important;
-    --color-border: #e2e8f0 !important;
-    --color-input: #e2e8f0 !important;
+    --color-border: #cde5dc !important;
+    --color-input: #cde5dc !important;
     --color-ring: #0d9488 !important;
     
-    color: #0f172a !important;
-    background-color: #f8fafc !important;
+    color: #0f2922 !important;
+    background-color: #eef7f4 !important;
   }
 
   /* Academic Purple-Pinkish / Plum-Fuchsia Theme for Researcher Dashboard ONLY */

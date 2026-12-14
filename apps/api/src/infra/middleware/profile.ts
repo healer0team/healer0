@@ -66,3 +66,42 @@ export const requireProfile = (profileType: ProfileType) => {
     await next();
   });
 };
+
+/**
+ * requireVerifiedDoctor — must run after requireAuth + requireProfile('doctor').
+ *
+ * Ensures that a psychologist/doctor has been verified by a Super Admin
+ * before accessing any clinical dashboard endpoints.
+ * Super admins bypass this check.
+ */
+export const requireVerifiedDoctor = () => {
+  return createMiddleware<{ Variables: AuthVariables }>(async (c, next) => {
+    const user = c.get('user') ?? (c.get('sessionData' as any) as any)?.user;
+
+    if (!user) {
+      return c.json({ error: 'Unauthorized', message: 'No active session.' }, 401);
+    }
+
+    if (user.role === 'super_admin') {
+      await next();
+      return;
+    }
+
+    const profile = await db.query.doctorProfiles.findFirst({
+      where: eq(doctorProfiles.userId, user.id),
+      columns: { id: true, verificationStatus: true },
+    });
+
+    if (!profile || profile.verificationStatus !== 'verified') {
+      return c.json(
+        {
+          error: 'VerificationRequired',
+          message: 'Your psychologist account must be verified by a Super Admin before accessing this resource.',
+        },
+        403,
+      );
+    }
+
+    await next();
+  });
+};

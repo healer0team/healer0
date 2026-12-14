@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { motion, AnimatePresence } from "framer-motion";
 
 /** Password must be 8–256 characters with at least one letter, one digit, and one symbol. */
 const PASSWORD_REGEX = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?`~]).{8,256}$/;
@@ -36,11 +35,6 @@ export function SignUpFlow() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [passwordTouched, setPasswordTouched] = useState(false);
-
-  // Doctor-specific fields
-  const [specialization, setSpecialization] = useState("");
-  const [licenseNumber, setLicenseNumber] = useState("");
-  const [hospitalAffiliation, setHospitalAffiliation] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -112,9 +106,6 @@ export function SignUpFlow() {
         body: JSON.stringify({
           userId: (data as any)?.user?.id,
           isDoctor,
-          specialization: isDoctor ? specialization : undefined,
-          licenseNumber: isDoctor ? licenseNumber : undefined,
-          hospitalAffiliation: isDoctor ? hospitalAffiliation : undefined,
         }),
       });
 
@@ -272,62 +263,6 @@ export function SignUpFlow() {
           </div>
         )}
       </div>
-
-      {/* Doctor-Specific Details (Smooth Animated Expansion) */}
-      <AnimatePresence>
-        {isDoctor && (
-          <motion.div
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.3, ease: "easeInOut" }}
-            className="overflow-hidden space-y-3 pt-2 border-t border-border/40"
-          >
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-primary">
-              <Stethoscope className="w-3.5 h-3.5" />
-              Psychologist Credentials
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="specialization" className="text-xs">Specialization</Label>
-              <Input
-                id="specialization"
-                type="text"
-                value={specialization}
-                onChange={(e) => setSpecialization(e.target.value)}
-                className="bg-background/60 backdrop-blur-sm h-10 text-sm"
-                placeholder="e.g. Clinical Psychology, Psychotherapy"
-                required={isDoctor}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="licenseNumber" className="text-xs">Psychology License Number</Label>
-              <Input
-                id="licenseNumber"
-                type="text"
-                value={licenseNumber}
-                onChange={(e) => setLicenseNumber(e.target.value)}
-                className="bg-background/60 backdrop-blur-sm h-10 text-sm"
-                placeholder="e.g. PSY-9284719"
-                required={isDoctor}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="hospitalAffiliation" className="text-xs">Hospital / Clinic Affiliation (Optional)</Label>
-              <Input
-                id="hospitalAffiliation"
-                type="text"
-                value={hospitalAffiliation}
-                onChange={(e) => setHospitalAffiliation(e.target.value)}
-                className="bg-background/60 backdrop-blur-sm h-10 text-sm"
-                placeholder="e.g. Hope Valley Wellness Clinic"
-              />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
 
       <Button
         type="submit"
