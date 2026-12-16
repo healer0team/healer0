@@ -29,9 +29,14 @@ researcherRouter.get('/screening', ResearcherController.getScreeningRecords);
 researcherRouter.get('/matching', ResearcherController.getMatchingRequests);
 researcherRouter.post('/matching', ResearcherController.createMatchingRequest);
 
-// Surveys
+// Surveys & Native Forms
+researcherRouter.get('/surveys/published', ResearcherController.getPublishedSurveys);
 researcherRouter.get('/surveys', ResearcherController.getSurveys);
 researcherRouter.post('/surveys', ResearcherController.createSurvey);
+researcherRouter.get('/surveys/:id', ResearcherController.getSurveyById);
+researcherRouter.patch('/surveys/:id/status', ResearcherController.updateSurveyStatus);
+researcherRouter.post('/surveys/:id/responses', ResearcherController.submitSurveyResponse);
+researcherRouter.get('/surveys/:id/analytics', ResearcherController.getSurveyAnalytics);
 researcherRouter.delete('/surveys/:id', ResearcherController.deleteSurvey);
 
 // Data Collection

@@ -70,6 +70,7 @@ export const getSidebarConfig = (role?: SystemRole | string): RoleSidebarConfig 
             children: [
               { href: '/patient/therapy', label: 'Therapy & Relaxation', icon: <HeartPulse className="w-4 h-4" /> },
               { href: '/patient/assessments', label: 'Clinical Assessments', icon: <FileText className="w-4 h-4" /> },
+              { href: '/patient/surveys', label: 'Research Surveys', icon: <ClipboardList className="w-4 h-4" /> },
             ],
           },
           { href: '/patient/appointments', label: 'Appointments & Prescriptions', icon: <Calendar className="w-4 h-4" /> },
@@ -131,6 +132,7 @@ export const getSidebarConfig = (role?: SystemRole | string): RoleSidebarConfig 
             children: [
               { href: '/patient/therapy', label: 'Therapy & Relaxation', icon: <HeartPulse className="w-4 h-4" /> },
               { href: '/patient/assessments', label: 'Clinical Assessments', icon: <FileText className="w-4 h-4" /> },
+              { href: '/patient/surveys', label: 'Research Surveys', icon: <ClipboardList className="w-4 h-4" /> },
             ],
           },
           {
