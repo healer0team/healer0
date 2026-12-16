@@ -8,6 +8,7 @@ import {
   participantScreening,
   researchSurveys,
   surveyQuestions,
+  surveyResponses,
   researchDataCollection,
   researchAnalytics,
   participantMatchingRequests,
@@ -21,9 +22,19 @@ import {
   researcherSettings,
   userPreferences,
   eq,
+  and,
+  inArray,
   desc,
   sql,
 } from '@healer/db';
+
+async function getProjectIdsForResearcher(researcherProfileId: string): Promise<string[]> {
+  const rows = await db.query.researchProjects.findMany({
+    where: eq(researchProjects.researcherId, researcherProfileId),
+    columns: { id: true },
+  });
+  return rows.map((r) => r.id);
+}
 
 export const ResearcherService = {
   // 1. Get or Ensure Researcher Profile
@@ -156,32 +167,50 @@ export const ResearcherService = {
       .from(researchProjects)
       .where(eq(researchProjects.researcherId, profile.id));
 
+    const myProjectIds = await getProjectIdsForResearcher(profile.id);
+
     const projects = await db.query.researchProjects.findMany({
       where: eq(researchProjects.researcherId, profile.id),
       orderBy: [desc(researchProjects.createdAt)],
       limit: 5,
     });
 
-    const [pCount] = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(researchParticipants);
-    const totalParticipants = Number(pCount?.count || 0);
+    let totalParticipants = 0;
+    let completedSurveys = 0;
+    let collectedRecords = 0;
+    let consentedCount = 0;
 
-    const [sCount] = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(researchSurveys);
-    const completedSurveys = Number(sCount?.count || 0);
+    if (myProjectIds.length > 0) {
+      const [pCount] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(researchParticipants)
+        .where(inArray(researchParticipants.projectId, myProjectIds));
+      totalParticipants = Number(pCount?.count || 0);
 
-    const [rCount] = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(researchDataCollection);
-    const collectedRecords = Number(rCount?.count || 0);
+      const [sCount] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(researchSurveys)
+        .where(inArray(researchSurveys.projectId, myProjectIds));
+      completedSurveys = Number(sCount?.count || 0);
 
-    const [consented] = await db
-      .select({ count: sql<number>`count(*)` })
-      .from(researchParticipants)
-      .where(eq(researchParticipants.consentStatus, 'Consented'));
-    const consentedCount = Number(consented?.count || 0);
+      const [rCount] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(researchDataCollection)
+        .where(inArray(researchDataCollection.projectId, myProjectIds));
+      collectedRecords = Number(rCount?.count || 0);
+
+      const [consented] = await db
+        .select({ count: sql<number>`count(*)` })
+        .from(researchParticipants)
+        .where(
+          and(
+            inArray(researchParticipants.projectId, myProjectIds),
+            eq(researchParticipants.consentStatus, 'Consented'),
+          ),
+        );
+      consentedCount = Number(consented?.count || 0);
+    }
+
     const consentRate = totalParticipants > 0 ? Math.round((consentedCount / totalParticipants) * 100) : 100;
 
     const permissions = await db.query.researcherPermissions.findMany({
@@ -223,10 +252,14 @@ export const ResearcherService = {
     }
 
     // Recent data collection activity
-    const recentData = await db.query.researchDataCollection.findMany({
-      orderBy: [desc(researchDataCollection.collectedDate)],
-      limit: 6,
-    });
+    const recentData =
+      myProjectIds.length > 0
+        ? await db.query.researchDataCollection.findMany({
+            where: inArray(researchDataCollection.projectId, myProjectIds),
+            orderBy: [desc(researchDataCollection.collectedDate)],
+            limit: 6,
+          })
+        : [];
 
     // Collaborators
     const collaborators = await db.query.collaborationNetwork.findMany({
@@ -353,7 +386,11 @@ export const ResearcherService = {
     });
     if (!profile) return [];
 
+    const myProjectIds = await getProjectIdsForResearcher(profile.id);
+    if (myProjectIds.length === 0) return [];
+
     if (projectId) {
+      if (!myProjectIds.includes(projectId)) return [];
       return db.query.researchParticipants.findMany({
         where: eq(researchParticipants.projectId, projectId),
         orderBy: [desc(researchParticipants.joinedDate)],
@@ -361,6 +398,7 @@ export const ResearcherService = {
     }
 
     return db.query.researchParticipants.findMany({
+      where: inArray(researchParticipants.projectId, myProjectIds),
       orderBy: [desc(researchParticipants.joinedDate)],
     });
   },
@@ -400,13 +438,23 @@ export const ResearcherService = {
   },
 
   async getScreeningRecords(userId: string, projectId?: string) {
+    const profile = await db.query.researcherProfiles.findFirst({
+      where: eq(researcherProfiles.userId, userId),
+    });
+    if (!profile) return [];
+
+    const myProjectIds = await getProjectIdsForResearcher(profile.id);
+    if (myProjectIds.length === 0) return [];
+
     if (projectId) {
+      if (!myProjectIds.includes(projectId)) return [];
       return db.query.participantScreening.findMany({
         where: eq(participantScreening.projectId, projectId),
         orderBy: [desc(participantScreening.screenedDate)],
       });
     }
     return db.query.participantScreening.findMany({
+      where: inArray(participantScreening.projectId, myProjectIds),
       orderBy: [desc(participantScreening.screenedDate)],
     });
   },
@@ -471,87 +519,179 @@ export const ResearcherService = {
     return request;
   },
 
-  // 7. Research Surveys & Questions
+  // 7. Research Surveys, Native Forms & Analytics
   async getSurveys(userId: string, projectId?: string) {
-    let surveys;
-    if (projectId) {
-      surveys = await db.query.researchSurveys.findMany({
-        where: eq(researchSurveys.projectId, projectId),
-        orderBy: [desc(researchSurveys.createdDate)],
-      });
-    } else {
-      surveys = await db.query.researchSurveys.findMany({
-        orderBy: [desc(researchSurveys.createdDate)],
-      });
+    const profile = await db.query.researcherProfiles.findFirst({
+      where: eq(researcherProfiles.userId, userId),
+    });
+    if (!profile) return [];
+
+    const myProjectIds = await getProjectIdsForResearcher(profile.id);
+    if (myProjectIds.length === 0) return [];
+
+    if (projectId && !myProjectIds.includes(projectId)) {
+      return [];
     }
 
-    const allQuestions = await db.query.surveyQuestions.findMany({
-      orderBy: [surveyQuestions.orderIndex],
-    });
+    const surveys = projectId
+      ? await db.query.researchSurveys.findMany({
+          where: eq(researchSurveys.projectId, projectId),
+          orderBy: [desc(researchSurveys.createdDate)],
+        })
+      : await db.query.researchSurveys.findMany({
+          where: inArray(researchSurveys.projectId, myProjectIds),
+          orderBy: [desc(researchSurveys.createdDate)],
+        });
+
+    const [allQuestions, allResponses] = await Promise.all([
+      db.query.surveyQuestions.findMany({
+        orderBy: [surveyQuestions.orderIndex],
+      }),
+      db.query.surveyResponses.findMany({
+        columns: { id: true, surveyId: true },
+      }),
+    ]);
+
+    const responseCounts = new Map<string, number>();
+    for (const r of allResponses) {
+      responseCounts.set(r.surveyId, (responseCounts.get(r.surveyId) || 0) + 1);
+    }
 
     return surveys.map((s) => ({
       ...s,
       questions: allQuestions.filter((q) => q.surveyId === s.id),
+      responseCount: responseCounts.get(s.id) || 0,
     }));
   },
 
-  async createSurvey(userId: string, data: {
-    projectId: string;
-    title: string;
-    description?: string;
-    formUrl?: string;
-    status?: string;
-    questions?: {
-      questionText: string;
-      questionType: string;
-      options?: string[];
-    }[];
-  }) {
-    let formUrl = (data.formUrl || '').trim();
-    let embedUrl = formUrl;
+  async getPublishedSurveysForPatient(userId: string) {
+    const published = await db.query.researchSurveys.findMany({
+      where: eq(researchSurveys.status, 'Published'),
+      orderBy: [desc(researchSurveys.createdDate)],
+    });
 
-    // Parse iframe embed snippet if provided (e.g. <iframe src="..." ...></iframe>)
-    const iframeMatch = formUrl.match(/src=["']([^"']+)["']/i);
-    if (iframeMatch) {
-      embedUrl = iframeMatch[1];
-      formUrl = iframeMatch[1];
-    }
+    if (published.length === 0) return [];
 
-    // Auto-append ?embedded=true for Google Forms if not already present
-    if (embedUrl.includes('docs.google.com/forms')) {
-      if (!embedUrl.includes('embedded=true')) {
-        const sep = embedUrl.includes('?') ? '&' : '?';
-        embedUrl = `${embedUrl}${sep}embedded=true`;
-      }
-    }
+    const surveyIds = published.map((s) => s.id);
+    const projectIds = Array.from(new Set(published.map((s) => s.projectId)));
+
+    const [questions, projects, userResponses] = await Promise.all([
+      db.query.surveyQuestions.findMany({
+        where: inArray(surveyQuestions.surveyId, surveyIds),
+        orderBy: [surveyQuestions.orderIndex],
+      }),
+      db.query.researchProjects.findMany({
+        where: inArray(researchProjects.id, projectIds),
+        columns: { id: true, projectTitle: true, researchArea: true },
+      }),
+      db.query.surveyResponses.findMany({
+        where: and(
+          inArray(surveyResponses.surveyId, surveyIds),
+          eq(surveyResponses.respondentId, userId),
+        ),
+        columns: { id: true, surveyId: true, submittedAt: true },
+      }),
+    ]);
+
+    const projectMap = new Map(projects.map((p) => [p.id, p]));
+    const submittedMap = new Map(userResponses.map((r) => [r.surveyId, r.submittedAt]));
+
+    return published.map((s) => ({
+      ...s,
+      projectTitle: projectMap.get(s.projectId)?.projectTitle || 'Clinical Study',
+      researchArea: projectMap.get(s.projectId)?.researchArea || 'Mental Health',
+      questions: questions.filter((q) => q.surveyId === s.id),
+      alreadySubmitted: submittedMap.has(s.id),
+      submittedAt: submittedMap.get(s.id) || null,
+    }));
+  },
+
+  async getSurveyById(surveyId: string) {
+    const survey = await db.query.researchSurveys.findFirst({
+      where: eq(researchSurveys.id, surveyId),
+    });
+    if (!survey) return null;
+
+    const [questions, responses] = await Promise.all([
+      db.query.surveyQuestions.findMany({
+        where: eq(surveyQuestions.surveyId, survey.id),
+        orderBy: [surveyQuestions.orderIndex],
+      }),
+      db.query.surveyResponses.findMany({
+        where: eq(surveyResponses.surveyId, survey.id),
+        columns: { id: true },
+      }),
+    ]);
+
+    return {
+      ...survey,
+      questions,
+      responseCount: responses.length,
+    };
+  },
+
+  async createSurvey(
+    userId: string,
+    data: {
+      projectId: string;
+      title: string;
+      description?: string;
+      status?: string;
+      questions?: {
+        questionText: string;
+        questionType: string;
+        options?: string[];
+        isRequired?: boolean;
+      }[];
+    },
+  ) {
+    const questions = data.questions || [];
 
     const [survey] = await db
       .insert(researchSurveys)
       .values({
         projectId: data.projectId,
-        title: data.title,
-        description: data.description,
-        formUrl: formUrl || null,
-        embedUrl: embedUrl || null,
-        totalQuestions: data.questions?.length || 1,
+        title: data.title.trim(),
+        description: data.description?.trim() || null,
+        formUrl: null,
+        embedUrl: null,
+        totalQuestions: questions.length,
         status: data.status || 'Published',
       })
       .returning();
 
-    if (data.questions && data.questions.length > 0) {
-      for (let i = 0; i < data.questions.length; i++) {
-        const q = data.questions[i];
-        await db.insert(surveyQuestions).values({
+    if (questions.length > 0) {
+      await db.insert(surveyQuestions).values(
+        questions.map((q, idx) => ({
           surveyId: survey.id,
-          questionText: q.questionText,
+          questionText: q.questionText.trim(),
           questionType: q.questionType,
           options: q.options || [],
-          orderIndex: i + 1,
-        });
-      }
+          isRequired: q.isRequired !== false,
+          orderIndex: idx + 1,
+        })),
+      );
     }
 
-    return survey;
+    const createdQuestions = await db.query.surveyQuestions.findMany({
+      where: eq(surveyQuestions.surveyId, survey.id),
+      orderBy: [surveyQuestions.orderIndex],
+    });
+
+    return {
+      ...survey,
+      questions: createdQuestions,
+      responseCount: 0,
+    };
+  },
+
+  async updateSurveyStatus(surveyId: string, status: string) {
+    const [updated] = await db
+      .update(researchSurveys)
+      .set({ status })
+      .where(eq(researchSurveys.id, surveyId))
+      .returning();
+    return updated || null;
   },
 
   async deleteSurvey(userId: string, surveyId: string) {
@@ -559,13 +699,209 @@ export const ResearcherService = {
     return { success: true };
   },
 
+  async submitSurveyResponse(
+    surveyId: string,
+    respondentId: string | null,
+    data: {
+      answers: Record<string, string | string[] | number>;
+      respondentLabel?: string;
+    },
+  ) {
+    const survey = await db.query.researchSurveys.findFirst({
+      where: eq(researchSurveys.id, surveyId),
+    });
+    if (!survey) {
+      throw new Error('Survey form not found.');
+    }
+    if (survey.status !== 'Published') {
+      throw new Error('This form is currently closed and not accepting responses.');
+    }
+
+    const questions = await db.query.surveyQuestions.findMany({
+      where: eq(surveyQuestions.surveyId, surveyId),
+      orderBy: [surveyQuestions.orderIndex],
+    });
+
+    for (const q of questions) {
+      if (!q.isRequired) continue;
+      const val = data.answers[q.id];
+      const isEmpty =
+        val === undefined ||
+        val === null ||
+        (typeof val === 'string' && val.trim() === '') ||
+        (Array.isArray(val) && val.length === 0);
+      if (isEmpty) {
+        throw new Error(`Please answer the required question: "${q.questionText}"`);
+      }
+    }
+
+    const [created] = await db
+      .insert(surveyResponses)
+      .values({
+        surveyId,
+        respondentId,
+        respondentLabel: data.respondentLabel?.trim() || null,
+        answers: data.answers,
+      })
+      .returning();
+
+    return created;
+  },
+
+  async getSurveyAnalytics(surveyId: string) {
+    const survey = await db.query.researchSurveys.findFirst({
+      where: eq(researchSurveys.id, surveyId),
+    });
+    if (!survey) return null;
+
+    const [questions, responses] = await Promise.all([
+      db.query.surveyQuestions.findMany({
+        where: eq(surveyQuestions.surveyId, surveyId),
+        orderBy: [surveyQuestions.orderIndex],
+      }),
+      db.query.surveyResponses.findMany({
+        where: eq(surveyResponses.surveyId, surveyId),
+        orderBy: [desc(surveyResponses.submittedAt)],
+      }),
+    ]);
+
+    const totalResponses = responses.length;
+
+    // Daily submission timeline
+    const timelineMap = new Map<string, number>();
+    for (const r of [...responses].reverse()) {
+      const dateKey = new Date(r.submittedAt).toISOString().slice(0, 10);
+      timelineMap.set(dateKey, (timelineMap.get(dateKey) || 0) + 1);
+    }
+    const responsesTimeline = Array.from(timelineMap.entries()).map(([date, count]) => ({
+      date,
+      count,
+    }));
+
+    // Per-question breakdown
+    const questionBreakdown = questions.map((q) => {
+      const answersObjList = responses.map((r) => ({
+        id: r.id,
+        submittedAt: r.submittedAt,
+        respondentLabel: r.respondentLabel,
+        value: (r.answers as Record<string, unknown>)[q.id],
+      }));
+
+      const nonEmpty = answersObjList.filter(
+        (a) =>
+          a.value !== undefined &&
+          a.value !== null &&
+          a.value !== '' &&
+          (!Array.isArray(a.value) || a.value.length > 0),
+      );
+
+      if (q.questionType === 'multiple_choice' || q.questionType === 'checkbox') {
+        const optionCounts = new Map<string, number>();
+        const definedOptions = Array.isArray(q.options) ? (q.options as string[]) : [];
+        for (const opt of definedOptions) {
+          optionCounts.set(opt, 0);
+        }
+
+        for (const item of nonEmpty) {
+          const vals = Array.isArray(item.value) ? item.value : [item.value];
+          for (const v of vals) {
+            const key = String(v);
+            optionCounts.set(key, (optionCounts.get(key) || 0) + 1);
+          }
+        }
+
+        const optionsStats = Array.from(optionCounts.entries()).map(([label, count]) => ({
+          label,
+          count,
+          percentage: totalResponses > 0 ? Math.round((count / totalResponses) * 100) : 0,
+        }));
+
+        return {
+          questionId: q.id,
+          questionText: q.questionText,
+          questionType: q.questionType,
+          answeredCount: nonEmpty.length,
+          optionsStats,
+        };
+      }
+
+      if (q.questionType === 'likert_scale' || q.questionType === 'rating') {
+        const distMap = new Map<number, number>([
+          [1, 0],
+          [2, 0],
+          [3, 0],
+          [4, 0],
+          [5, 0],
+        ]);
+        let sum = 0;
+        let numericCount = 0;
+
+        for (const item of nonEmpty) {
+          const num = Number(item.value);
+          if (!Number.isNaN(num) && num >= 1 && num <= 5) {
+            sum += num;
+            numericCount++;
+            distMap.set(num, (distMap.get(num) || 0) + 1);
+          }
+        }
+
+        const distribution = Array.from(distMap.entries()).map(([score, count]) => ({
+          score: String(score),
+          count,
+        }));
+
+        return {
+          questionId: q.id,
+          questionText: q.questionText,
+          questionType: q.questionType,
+          answeredCount: numericCount,
+          average: numericCount > 0 ? Number((sum / numericCount).toFixed(2)) : null,
+          distribution,
+        };
+      }
+
+      // Text / open-ended
+      return {
+        questionId: q.id,
+        questionText: q.questionText,
+        questionType: q.questionType,
+        answeredCount: nonEmpty.length,
+        textResponses: nonEmpty.map((item) => ({
+          id: item.id,
+          value: String(item.value),
+          submittedAt: item.submittedAt,
+          respondentLabel: item.respondentLabel,
+        })),
+      };
+    });
+
+    return {
+      survey: {
+        ...survey,
+        questions,
+      },
+      totalResponses,
+      responsesTimeline,
+      questionBreakdown,
+      recentResponses: responses.slice(0, 50),
+    };
+  },
+
   // 8. Research Data Collection & Export
   async getDataCollection(userId: string, filter?: { projectId?: string; dataType?: string }) {
-    let query = db.query.researchDataCollection.findMany({
+    const profile = await db.query.researcherProfiles.findFirst({
+      where: eq(researcherProfiles.userId, userId),
+    });
+    if (!profile) return [];
+
+    const myProjectIds = await getProjectIdsForResearcher(profile.id);
+    if (myProjectIds.length === 0) return [];
+
+    return db.query.researchDataCollection.findMany({
+      where: inArray(researchDataCollection.projectId, myProjectIds),
       orderBy: [desc(researchDataCollection.collectedDate)],
       limit: 100,
     });
-    return query;
   },
 
   async addDataPoint(userId: string, data: {
@@ -594,7 +930,11 @@ export const ResearcherService = {
     });
     if (!profile) return [];
 
+    const myProjectIds = await getProjectIdsForResearcher(profile.id);
+    if (myProjectIds.length === 0) return [];
+
     return db.query.researchAnalytics.findMany({
+      where: inArray(researchAnalytics.projectId, myProjectIds),
       orderBy: [desc(researchAnalytics.createdAt)],
     });
   },

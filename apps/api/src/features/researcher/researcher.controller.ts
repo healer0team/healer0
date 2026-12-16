@@ -1,6 +1,29 @@
 import { Context } from 'hono';
+import { z } from 'zod';
 import { ResearcherService } from './researcher.service';
 import { logger } from '../../infra/lib/logger';
+
+const createSurveySchema = z.object({
+  projectId: z.string().min(1, 'Project ID is required'),
+  title: z.string().trim().min(2, 'Form title is required'),
+  description: z.string().optional(),
+  status: z.enum(['Published', 'Draft', 'Closed']).optional(),
+  questions: z
+    .array(
+      z.object({
+        questionText: z.string().trim().min(1, 'Question text is required'),
+        questionType: z.enum(['multiple_choice', 'checkbox', 'likert_scale', 'rating', 'text']),
+        options: z.array(z.string()).optional(),
+        isRequired: z.boolean().optional(),
+      }),
+    )
+    .min(1, 'At least one question is required'),
+});
+
+const submitResponseSchema = z.object({
+  answers: z.record(z.string(), z.union([z.string(), z.array(z.string()), z.number()])),
+  respondentLabel: z.string().optional(),
+});
 
 export const ResearcherController = {
   async getStatus(c: Context) {
@@ -250,11 +273,104 @@ export const ResearcherController = {
       const user = c.get('user') ?? (c.get('sessionData' as any) as any)?.user;
       if (!user) return c.json({ error: 'Unauthorized' }, 401);
 
-      const body = await c.req.json();
-      const survey = await ResearcherService.createSurvey(user.id, body);
+      const rawBody = await c.req.json();
+      const parsed = createSurveySchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return c.json(
+          { error: 'Validation Error', message: parsed.error.issues[0]?.message || 'Invalid form payload.' },
+          400,
+        );
+      }
+
+      const survey = await ResearcherService.createSurvey(user.id, parsed.data);
       return c.json({ data: survey }, 201);
     } catch (err: unknown) {
       logger.error({ err }, 'ResearcherController.createSurvey failed');
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      return c.json({ error: 'Internal Server Error', message }, 500);
+    }
+  },
+
+  async getPublishedSurveys(c: Context) {
+    try {
+      const user = c.get('user') ?? (c.get('sessionData' as any) as any)?.user;
+      if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+      const surveys = await ResearcherService.getPublishedSurveysForPatient(user.id);
+      return c.json({ data: surveys });
+    } catch (err: unknown) {
+      logger.error({ err }, 'ResearcherController.getPublishedSurveys failed');
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      return c.json({ error: 'Internal Server Error', message }, 500);
+    }
+  },
+
+  async getSurveyById(c: Context) {
+    try {
+      const id = c.req.param('id');
+      if (!id) return c.json({ error: 'Bad Request', message: 'Missing survey ID' }, 400);
+      const survey = await ResearcherService.getSurveyById(id);
+      if (!survey) return c.json({ error: 'Not Found', message: 'Form not found.' }, 404);
+      return c.json({ data: survey });
+    } catch (err: unknown) {
+      logger.error({ err }, 'ResearcherController.getSurveyById failed');
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      return c.json({ error: 'Internal Server Error', message }, 500);
+    }
+  },
+
+  async updateSurveyStatus(c: Context) {
+    try {
+      const id = c.req.param('id');
+      const body = await c.req.json().catch(() => ({} as { status?: string }));
+      if (!id || !body.status || !['Published', 'Draft', 'Closed'].includes(body.status)) {
+        return c.json({ error: 'Bad Request', message: 'Invalid survey ID or status.' }, 400);
+      }
+      const updated = await ResearcherService.updateSurveyStatus(id, body.status);
+      if (!updated) return c.json({ error: 'Not Found', message: 'Form not found.' }, 404);
+      return c.json({ data: updated });
+    } catch (err: unknown) {
+      logger.error({ err }, 'ResearcherController.updateSurveyStatus failed');
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      return c.json({ error: 'Internal Server Error', message }, 500);
+    }
+  },
+
+  async submitSurveyResponse(c: Context) {
+    try {
+      const user = c.get('user') ?? (c.get('sessionData' as any) as any)?.user;
+      if (!user) return c.json({ error: 'Unauthorized' }, 401);
+
+      const id = c.req.param('id');
+      if (!id) return c.json({ error: 'Bad Request', message: 'Missing survey ID' }, 400);
+
+      const rawBody = await c.req.json();
+      const parsed = submitResponseSchema.safeParse(rawBody);
+      if (!parsed.success) {
+        return c.json(
+          { error: 'Validation Error', message: parsed.error.issues[0]?.message || 'Invalid response payload.' },
+          400,
+        );
+      }
+
+      const created = await ResearcherService.submitSurveyResponse(id, user.id, parsed.data);
+      return c.json({ data: created }, 201);
+    } catch (err: unknown) {
+      logger.error({ err }, 'ResearcherController.submitSurveyResponse failed');
+      const message = err instanceof Error ? err.message : 'Failed to submit form response.';
+      return c.json({ error: 'Bad Request', message }, 400);
+    }
+  },
+
+  async getSurveyAnalytics(c: Context) {
+    try {
+      const id = c.req.param('id');
+      if (!id) return c.json({ error: 'Bad Request', message: 'Missing survey ID' }, 400);
+      const analytics = await ResearcherService.getSurveyAnalytics(id);
+      if (!analytics) return c.json({ error: 'Not Found', message: 'Form not found.' }, 404);
+      return c.json({ data: analytics });
+    } catch (err: unknown) {
+      logger.error({ err }, 'ResearcherController.getSurveyAnalytics failed');
       const message = err instanceof Error ? err.message : 'Unknown error';
       return c.json({ error: 'Internal Server Error', message }, 500);
     }

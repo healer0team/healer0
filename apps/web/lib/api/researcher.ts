@@ -146,27 +146,126 @@ export async function createMatchingRequest(data: {
   });
 }
 
+export type SurveyQuestionType =
+  | 'multiple_choice'
+  | 'checkbox'
+  | 'likert_scale'
+  | 'rating'
+  | 'text';
+
+export interface SurveyQuestionItem {
+  id: string;
+  surveyId: string;
+  questionText: string;
+  questionType: SurveyQuestionType;
+  options: string[];
+  isRequired: boolean;
+  orderIndex: number;
+}
+
+export interface NativeSurvey {
+  id: string;
+  projectId: string;
+  title: string;
+  description: string | null;
+  totalQuestions: number;
+  status: 'Published' | 'Draft' | 'Closed';
+  createdDate: string;
+  questions: SurveyQuestionItem[];
+  responseCount: number;
+}
+
+export interface SurveyAnalyticsData {
+  survey: NativeSurvey;
+  totalResponses: number;
+  responsesTimeline: { date: string; count: number }[];
+  questionBreakdown: {
+    questionId: string;
+    questionText: string;
+    questionType: SurveyQuestionType;
+    answeredCount: number;
+    optionsStats?: { label: string; count: number; percentage: number }[];
+    average?: number | null;
+    distribution?: { score: string; count: number }[];
+    textResponses?: {
+      id: string;
+      value: string;
+      submittedAt: string;
+      respondentLabel: string | null;
+    }[];
+  }[];
+  recentResponses: {
+    id: string;
+    surveyId: string;
+    respondentLabel: string | null;
+    answers: Record<string, string | string[] | number>;
+    submittedAt: string;
+  }[];
+}
+
 export async function fetchSurveys(projectId?: string) {
   const query = projectId ? `?projectId=${projectId}` : '';
-  return apiFetch<{ data: any[] }>(`/researcher/surveys${query}`);
+  return apiFetch<{ data: NativeSurvey[] }>(`/researcher/surveys${query}`);
+}
+
+export interface PublishedPatientSurvey extends NativeSurvey {
+  projectTitle: string;
+  researchArea: string;
+  alreadySubmitted: boolean;
+  submittedAt: string | null;
+}
+
+export async function fetchPublishedSurveys() {
+  return apiFetch<{ data: PublishedPatientSurvey[] }>('/researcher/surveys/published');
+}
+
+export async function fetchSurveyById(surveyId: string) {
+  return apiFetch<{ data: NativeSurvey }>(`/researcher/surveys/${surveyId}`);
 }
 
 export async function createSurvey(data: {
   projectId: string;
   title: string;
   description?: string;
-  formUrl?: string;
-  status?: string;
-  questions?: {
+  status?: 'Published' | 'Draft' | 'Closed';
+  questions: {
     questionText: string;
-    questionType: string;
+    questionType: SurveyQuestionType;
     options?: string[];
+    isRequired?: boolean;
   }[];
 }) {
-  return apiFetch<{ data: any }>('/researcher/surveys', {
+  return apiFetch<{ data: NativeSurvey }>('/researcher/surveys', {
     method: 'POST',
     body: JSON.stringify(data),
   });
+}
+
+export async function updateSurveyStatus(
+  surveyId: string,
+  status: 'Published' | 'Draft' | 'Closed',
+) {
+  return apiFetch<{ data: NativeSurvey }>(`/researcher/surveys/${surveyId}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ status }),
+  });
+}
+
+export async function submitSurveyResponse(
+  surveyId: string,
+  data: {
+    answers: Record<string, string | string[] | number>;
+    respondentLabel?: string;
+  },
+) {
+  return apiFetch<{ data: any }>(`/researcher/surveys/${surveyId}/responses`, {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
+}
+
+export async function fetchSurveyAnalytics(surveyId: string) {
+  return apiFetch<{ data: SurveyAnalyticsData }>(`/researcher/surveys/${surveyId}/analytics`);
 }
 
 export async function deleteSurvey(surveyId: string) {
