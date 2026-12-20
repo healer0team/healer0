@@ -1,15 +1,25 @@
 "use client";
 
 import Link from "next/link";
+import {
+  Activity,
+  ArrowRight,
+  BookOpen,
+  Calendar,
+  ClipboardCheck,
+  HeartHandshake,
+  Lock,
+  MessageSquareHeart,
+  ShieldCheck,
+  Sparkles,
+  Stethoscope,
+  Users,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
-import { ArrowRight, Heart, Shield, Users } from "lucide-react";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { HealerLogo } from "@/components/layout/healer-logo";
 import { useSession } from "@/lib/auth-client";
-
-const words = ["Peace", "Clarity", "Support", "Healing", "Connection"];
+import { PsychologistsDirectorySection } from "@/components/features/landing/psychologists-directory-section";
 
 function getUserRole(user: unknown): string | undefined {
   if (typeof user === "object" && user !== null && "role" in user) {
@@ -34,139 +44,444 @@ function getDashboardPath(role?: string): string {
   }
 }
 
+const CARE_JOURNEY_STEPS = [
+  {
+    step: "01",
+    title: "Daily Mood & Clinical Screening",
+    description: "Track emotional patterns, journal privately, and complete structured clinical assessments.",
+    icon: Activity,
+  },
+  {
+    step: "02",
+    title: "24/7 AI Counseling Sanctuary",
+    description: "Immediate, empathetic conversational support in a calm, judgment-free space.",
+    icon: MessageSquareHeart,
+  },
+  {
+    step: "03",
+    title: "Verified Psychologist Consultations",
+    description: "Book 45-minute sessions with credentialed specialists and maintain continuity of care.",
+    icon: Stethoscope,
+  },
+  {
+    step: "04",
+    title: "Privacy-First Clinical Research",
+    description: "Contribute anonymously to mental health studies with granular consent controls.",
+    icon: Users,
+  },
+];
+
+const CLINICAL_CAPABILITIES = [
+  {
+    title: "Clinical Assessments",
+    description: "Structured self-evaluations to help you and your clinician understand symptoms clearly.",
+    icon: ClipboardCheck,
+  },
+  {
+    title: "Private Journaling",
+    description: "A daily reflective space tied to your mood timeline, kept strictly under your control.",
+    icon: BookOpen,
+  },
+  {
+    title: "Direct Clinician Messaging",
+    description: "Encrypted follow-ups and care coordination between scheduled therapy sessions.",
+    icon: HeartHandshake,
+  },
+  {
+    title: "Granular Privacy Controls",
+    description: "Explicit consent management for every record, session note, and research study.",
+    icon: Lock,
+  },
+];
+
 export default function LandingPage() {
-  const [index, setIndex] = useState(0);
   const { data: session } = useSession();
 
   const isSignedIn = Boolean(session?.user);
   const dashboardHref = getDashboardPath(getUserRole(session?.user));
 
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setIndex((prev) => (prev + 1) % words.length);
-    }, 2500);
-    return () => clearInterval(interval);
-  }, []);
-
   return (
-    <div className="min-h-screen bg-background relative overflow-x-hidden">
-      {/* Background Mesh Gradient Simulation */}
-      <div className="absolute top-[-20%] left-[-10%] w-[50%] h-[50%] rounded-full bg-primary/10 blur-[120px] pointer-events-none" />
-      <div className="absolute bottom-[-20%] right-[-10%] w-[50%] h-[50%] rounded-full bg-secondary/30 blur-[120px] pointer-events-none" />
+    <div className="min-h-screen bg-background text-foreground">
+      {/* Top Navigation */}
+      <header className="sticky top-0 z-50 border-b border-border/70 bg-background/90 backdrop-blur-md">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-18 flex items-center justify-between gap-4">
+          <Link href="/" aria-label="Healer home" className="flex items-center hover:opacity-90 transition-opacity">
+            <HealerLogo size="md" />
+          </Link>
 
-      {/* Navigation */}
-      <header className="absolute top-0 w-full z-50 px-4 sm:px-6 lg:px-12 py-4 sm:py-6 flex justify-between items-center">
-        <Link href="/" aria-label="Healer home" className="flex items-center hover:opacity-90 transition-opacity">
-          <HealerLogo size="md" />
-        </Link>
-        <nav className="flex items-center gap-2.5 sm:gap-4 min-h-9 sm:min-h-10">
-          <ThemeToggle />
-          {isSignedIn ? (
-            <Link href={dashboardHref}>
-              <Button className="rounded-full shadow-lg shadow-primary/20 h-9 sm:h-10 px-4 sm:px-6 text-xs sm:text-sm font-semibold gap-1.5 cursor-pointer">
-                <span className="hidden sm:inline">My Dashboard</span>
-                <span className="sm:hidden">Dashboard</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Button>
-            </Link>
-          ) : (
-            <>
-              <Link href="/sign-in" className="text-xs sm:text-sm font-medium hover:text-primary transition-colors">
-                Sign In
-              </Link>
-              <Link href="/sign-up">
-                <Button className="rounded-full shadow-lg shadow-primary/20 h-9 sm:h-10 px-4 sm:px-6 text-xs sm:text-sm font-semibold cursor-pointer">
-                  Get Started
-                </Button>
-              </Link>
-            </>
-          )}
-        </nav>
-      </header>
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-muted-foreground">
+            <a href="#psychologists" className="hover:text-foreground transition-colors">
+              Psychologists
+            </a>
+            <a href="#care" className="hover:text-foreground transition-colors">
+              Care &amp; Tools
+            </a>
+            <a href="#how-it-works" className="hover:text-foreground transition-colors">
+              How It Works
+            </a>
+            <a href="#roles" className="hover:text-foreground transition-colors">
+              For Clinicians
+            </a>
+          </nav>
 
-      <main className="relative z-10 pt-24 sm:pt-32 lg:pt-48 pb-16 sm:pb-24 px-4 sm:px-6 lg:px-12 flex flex-col items-center text-center">
-        {/* Hero Section */}
-        <div className="max-w-4xl flex flex-col items-center">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/5 border border-primary/10 text-primary text-xs sm:text-sm font-medium mb-6 sm:mb-8">
-            <span className="relative flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-primary opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-primary"></span>
-            </span>
-            <span>Now open for clinical research groups</span>
-          </div>
-
-          <h1 className="text-3xl sm:text-5xl md:text-7xl font-bold tracking-tighter text-foreground leading-[1.15] mb-6 sm:mb-8 flex flex-col items-center text-center">
-            <span>Find your path to</span>
-            <span className="relative flex justify-center w-full text-primary">
-              <span className="invisible select-none" aria-hidden="true">
-                Connection
-              </span>
-              <motion.span
-                key={index}
-                initial={{ opacity: 0, y: 20, filter: "blur(8px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={{ opacity: 0, y: -20, filter: "blur(8px)" }}
-                transition={{ duration: 0.5, ease: "easeOut" }}
-                className="absolute inset-x-0 text-center"
-              >
-                {words[index]}
-              </motion.span>
-            </span>
-          </h1>
-
-          <p className="text-sm sm:text-lg md:text-xl text-muted-foreground max-w-2xl mb-8 sm:mb-12 leading-relaxed px-2 sm:px-0">
-            A unified, secure, and profoundly human platform connecting patients, therapists, and clinical researchers in a safe digital space.
-          </p>
-
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto min-h-12 sm:min-h-14">
+          <div className="flex items-center gap-2.5 sm:gap-3">
+            <ThemeToggle />
             {isSignedIn ? (
-              <Link href={dashboardHref} className="w-full sm:w-auto">
-                <Button size="lg" className="w-full sm:w-auto rounded-full shadow-xl shadow-primary/20 h-12 sm:h-14 px-6 sm:px-8 text-base sm:text-lg font-semibold gap-2 cursor-pointer">
-                  My Dashboard <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
+              <Link href={dashboardHref}>
+                <Button className="rounded-full h-9 sm:h-10 px-4 sm:px-5 text-xs sm:text-sm font-semibold gap-1.5 cursor-pointer">
+                  <span className="hidden sm:inline">My Dashboard</span>
+                  <span className="sm:hidden">Dashboard</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </Button>
               </Link>
             ) : (
               <>
-                <Link href="/sign-up" className="w-full sm:w-auto">
-                  <Button size="lg" className="w-full sm:w-auto rounded-full shadow-xl shadow-primary/20 h-12 sm:h-14 px-6 sm:px-8 text-base sm:text-lg font-semibold gap-2 cursor-pointer">
-                    Get Started <ArrowRight className="w-4 h-4 sm:w-5 sm:h-5" />
-                  </Button>
+                <Link
+                  href="/sign-in"
+                  className="text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground transition-colors px-2"
+                >
+                  Sign In
                 </Link>
-                <Link href="/sign-in" className="w-full sm:w-auto">
-                  <Button variant="outline" size="lg" className="w-full sm:w-auto rounded-full bg-background/80 backdrop-blur-md h-12 sm:h-14 px-6 sm:px-8 text-base sm:text-lg font-medium border-border/50 cursor-pointer">
-                    Sign In
+                <Link href="/sign-up">
+                  <Button className="rounded-full h-9 sm:h-10 px-4 sm:px-5 text-xs sm:text-sm font-semibold cursor-pointer">
+                    Get Started
                   </Button>
                 </Link>
               </>
             )}
           </div>
         </div>
+      </header>
 
-        {/* Feature Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 sm:gap-6 mt-16 sm:mt-24 md:mt-32 max-w-6xl w-full text-left">
-          <div className="p-6 sm:p-8 rounded-3xl bg-card/60 backdrop-blur-xl border border-border/50 shadow-sm transition-all hover:shadow-md">
-            <Heart className="w-8 h-8 sm:w-10 sm:h-10 text-primary mb-4 sm:mb-6" />
-            <h3 className="text-xl sm:text-2xl font-bold tracking-tight mb-2 sm:mb-3">For Patients</h3>
-            <p className="text-muted-foreground text-sm sm:text-base leading-relaxed">
-              Securely access your records, book therapy sessions, and join anonymized support groups from a single, calming interface.
-            </p>
+      <main>
+        {/* Hero Section */}
+        <section className="relative overflow-hidden py-14 sm:py-20 lg:py-24">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-gradient-to-b from-primary/8 via-primary/3 to-transparent"
+          />
+
+          <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+              {/* Left Column */}
+              <div className="lg:col-span-7 space-y-6 sm:space-y-8">
+                <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs sm:text-sm font-medium">
+                  <ShieldCheck className="w-4 h-4 shrink-0" />
+                  <span>Verified Mental Healthcare &amp; Clinical Platform</span>
+                </div>
+
+                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-bold tracking-tight text-foreground leading-[1.08]">
+                  Thoughtful mental healthcare, built for real healing.
+                </h1>
+
+                <p className="text-base sm:text-lg text-muted-foreground max-w-2xl leading-relaxed">
+                  Healer brings together board-verified psychologists, evidence-based clinical
+                  assessments, and 24/7 private counseling support in one calm, encrypted space.
+                </p>
+
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+                  <a href="#psychologists">
+                    <Button
+                      size="lg"
+                      className="w-full sm:w-auto rounded-full h-12 px-7 text-sm sm:text-base font-semibold gap-2 cursor-pointer"
+                    >
+                      Browse Psychologists
+                      <ArrowRight className="w-4 h-4" />
+                    </Button>
+                  </a>
+                  {isSignedIn ? (
+                    <Link href={dashboardHref}>
+                      <Button
+                        variant="outline"
+                        size="lg"
+                        className="w-full sm:w-auto rounded-full h-12 px-7 text-sm sm:text-base font-medium cursor-pointer"
+                      >
+                        Go to My Dashboard
+                      </Button>
+                    </Link>
+                  ) : (
+                    <Link href="/sign-up">
+                      <Button
+                        variant="outline"
+                        size="lg"
+                        className="w-full sm:w-auto rounded-full h-12 px-7 text-sm sm:text-base font-medium cursor-pointer"
+                      >
+                        Create Private Account
+                      </Button>
+                    </Link>
+                  )}
+                </div>
+
+                {/* Trust Pillars */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-4 border-t border-border/70">
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-foreground">Verified</p>
+                    <p className="text-xs text-muted-foreground">Licensed specialists</p>
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-foreground">Private</p>
+                    <p className="text-xs text-muted-foreground">Consent-first records</p>
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-foreground">24/7 Support</p>
+                    <p className="text-xs text-muted-foreground">AI counseling space</p>
+                  </div>
+                  <div className="space-y-0.5">
+                    <p className="text-sm font-semibold text-foreground">45-Min</p>
+                    <p className="text-xs text-muted-foreground">Focused consultations</p>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Column: Structured Care Overview Card */}
+              <div className="lg:col-span-5">
+                <div className="rounded-3xl border border-border bg-card p-6 sm:p-7 shadow-sm space-y-5">
+                  <div className="flex items-center justify-between gap-2 pb-4 border-b border-border/70">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-primary">
+                        Continuity of Care
+                      </p>
+                      <h2 className="text-lg font-bold text-foreground mt-0.5">
+                        One unified clinical space
+                      </h2>
+                    </div>
+                    <Sparkles className="w-5 h-5 text-primary shrink-0" />
+                  </div>
+
+                  <div className="space-y-3.5">
+                    {CARE_JOURNEY_STEPS.map((item) => {
+                      const Icon = item.icon;
+                      return (
+                        <div
+                          key={item.step}
+                          className="p-3.5 rounded-2xl border border-border/70 bg-background/60 flex items-start gap-3.5"
+                        >
+                          <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center shrink-0 mt-0.5">
+                            <Icon className="w-4 h-4" />
+                          </div>
+                          <div className="space-y-0.5 min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-[11px] font-bold text-primary">{item.step}</span>
+                              <h3 className="text-sm font-semibold text-foreground">{item.title}</h3>
+                            </div>
+                            <p className="text-xs text-muted-foreground leading-relaxed">
+                              {item.description}
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="p-6 sm:p-8 rounded-3xl bg-card/60 backdrop-blur-xl border border-border/50 shadow-sm transition-all hover:shadow-md">
-            <Shield className="w-8 h-8 sm:w-10 sm:h-10 text-primary mb-4 sm:mb-6" />
-            <h3 className="text-xl sm:text-2xl font-bold tracking-tight mb-2 sm:mb-3">For Practitioners</h3>
-            <p className="text-muted-foreground text-sm sm:text-base leading-relaxed">
-              Manage your private practice with end-to-end encryption. Seamlessly transition between global care and your private clinic workspace.
-            </p>
+        </section>
+
+        {/* Registered Psychologists Directory Section */}
+        <PsychologistsDirectorySection />
+
+        {/* Care & Clinical Capabilities */}
+        <section id="care" className="py-16 sm:py-24 border-t border-border/60 bg-card/30">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            <div className="max-w-2xl space-y-3">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-primary">
+                <Activity className="w-4 h-4" />
+                Care &amp; Tools
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Support between every session
+              </h2>
+              <p className="text-base text-muted-foreground leading-relaxed">
+                Mental wellness does not happen only during an appointment. Healer gives you calm,
+                evidence-aligned tools for daily reflection alongside professional care.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {CLINICAL_CAPABILITIES.map((cap) => {
+                const Icon = cap.icon;
+                return (
+                  <div
+                    key={cap.title}
+                    className="rounded-3xl border border-border bg-card p-6 space-y-3.5"
+                  >
+                    <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
+                      <Icon className="w-5 h-5" />
+                    </div>
+                    <h3 className="text-base font-bold text-foreground">{cap.title}</h3>
+                    <p className="text-sm text-muted-foreground leading-relaxed">
+                      {cap.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-          <div className="p-6 sm:p-8 rounded-3xl bg-primary text-primary-foreground shadow-xl shadow-primary/10 transition-all hover:-translate-y-1">
-            <Users className="w-8 h-8 sm:w-10 sm:h-10 mb-4 sm:mb-6 opacity-90" />
-            <h3 className="text-xl sm:text-2xl font-bold tracking-tight mb-2 sm:mb-3">For Researchers</h3>
-            <p className="opacity-90 text-sm sm:text-base leading-relaxed">
-              Build isolated research groups, recruit anonymous participants, and conduct clinical studies with absolute privacy and compliance.
-            </p>
+        </section>
+
+        {/* Ecosystem Roles Section */}
+        <section id="roles" className="py-16 sm:py-24 border-t border-border/60">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
+            <div className="max-w-2xl space-y-3">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-primary">
+                <Users className="w-4 h-4" />
+                Built For Everyone Involved
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Patients, psychologists, and researchers—connected safely
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="p-7 rounded-3xl bg-card border border-border space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
+                  <HeartHandshake className="w-5 h-5" />
+                </div>
+                <h3 className="text-xl font-bold tracking-tight">For Patients</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Book consultations with verified psychologists, complete assessments, track daily
+                  moods, and access 24/7 AI counseling from a single calming interface.
+                </p>
+              </div>
+
+              <div className="p-7 rounded-3xl bg-card border border-border space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center">
+                  <Stethoscope className="w-5 h-5" />
+                </div>
+                <h3 className="text-xl font-bold tracking-tight">For Psychologists</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Manage your schedule, duty hours, session notes, prescriptions, and patient
+                  follow-ups inside a dedicated, verification-backed clinical workspace.
+                </p>
+              </div>
+
+              <div className="p-7 rounded-3xl bg-primary text-primary-foreground space-y-4">
+                <div className="w-11 h-11 rounded-2xl bg-primary-foreground/15 flex items-center justify-center">
+                  <Users className="w-5 h-5" />
+                </div>
+                <h3 className="text-xl font-bold tracking-tight">For Researchers</h3>
+                <p className="text-sm opacity-90 leading-relaxed">
+                  Build isolated clinical study groups, recruit anonymous participants, and collect
+                  structured survey data with strict privacy and consent compliance.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* How It Works */}
+        <section id="how-it-works" className="py-16 sm:py-24 border-t border-border/60 bg-card/30">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+            <div className="max-w-2xl space-y-3">
+              <span className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-primary">
+                <Calendar className="w-4 h-4" />
+                How It Works
+              </span>
+              <h2 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Getting started takes less than two minutes
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+              <div className="rounded-3xl border border-border bg-card p-6 sm:p-7 space-y-3">
+                <span className="text-xs font-bold uppercase tracking-widest text-primary">
+                  Step 01
+                </span>
+                <h3 className="text-lg font-bold text-foreground">Create your private space</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Sign up securely as a patient, psychologist, or researcher. Your data and
+                  consents remain under your control from day one.
+                </p>
+              </div>
+
+              <div className="rounded-3xl border border-border bg-card p-6 sm:p-7 space-y-3">
+                <span className="text-xs font-bold uppercase tracking-widest text-primary">
+                  Step 02
+                </span>
+                <h3 className="text-lg font-bold text-foreground">Explore verified specialists</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Filter registered psychologists by specialization, duty hours, and clinical
+                  background, then open their full profile to review credentials.
+                </p>
+              </div>
+
+              <div className="rounded-3xl border border-border bg-card p-6 sm:p-7 space-y-3">
+                <span className="text-xs font-bold uppercase tracking-widest text-primary">
+                  Step 03
+                </span>
+                <h3 className="text-lg font-bold text-foreground">Begin guided care</h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  Schedule your 45-minute consultation, message your clinician, and use daily mood
+                  and counseling tools to support lasting progress.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Closing CTA */}
+        <section className="py-16 sm:py-24 border-t border-border/60">
+          <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="rounded-3xl border border-border bg-card p-8 sm:p-12 text-center space-y-6">
+              <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-foreground">
+                Ready to take the first step?
+              </h2>
+              <p className="text-sm sm:text-base text-muted-foreground max-w-xl mx-auto leading-relaxed">
+                Explore our registered psychologists or create your private Healer account to
+                access counseling, clinical assessments, and guided care.
+              </p>
+              <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                <a href="#psychologists" className="w-full sm:w-auto">
+                  <Button
+                    size="lg"
+                    variant="outline"
+                    className="w-full sm:w-auto rounded-full h-12 px-7 text-sm sm:text-base font-medium cursor-pointer"
+                  >
+                    View All Psychologists
+                  </Button>
+                </a>
+                <Link href={isSignedIn ? dashboardHref : "/sign-up"} className="w-full sm:w-auto">
+                  <Button
+                    size="lg"
+                    className="w-full sm:w-auto rounded-full h-12 px-7 text-sm sm:text-base font-semibold gap-2 cursor-pointer"
+                  >
+                    {isSignedIn ? "Open My Dashboard" : "Get Started Free"}
+                    <ArrowRight className="w-4 h-4" />
+                  </Button>
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      {/* Footer */}
+      <footer className="border-t border-border/70 py-10 bg-background">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-6">
+          <div className="flex items-center gap-3">
+            <HealerLogo size="sm" />
+            <span className="text-xs text-muted-foreground">
+              Mental healthcare, connected.
+            </span>
+          </div>
+
+          <div className="flex items-center gap-6 text-xs sm:text-sm text-muted-foreground">
+            <a href="#psychologists" className="hover:text-foreground transition-colors">
+              Psychologists
+            </a>
+            <a href="#care" className="hover:text-foreground transition-colors">
+              Care &amp; Tools
+            </a>
+            <Link href="/sign-in" className="hover:text-foreground transition-colors">
+              Sign In
+            </Link>
+            <Link href="/sign-up" className="hover:text-foreground transition-colors">
+              Get Started
+            </Link>
           </div>
         </div>
-      </main>
+      </footer>
     </div>
   );
 }

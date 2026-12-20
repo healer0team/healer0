@@ -12,12 +12,13 @@ import {
 
 const doctorsRouter = new Hono();
 
-// All doctor routes require an active authenticated session
-doctorsRouter.use('*', requireAuth, requireActiveAccount);
-
-// 1. Directory Routes (accessible to all authenticated users including patients)
+// 1. Public Directory & Profile Routes (accessible on landing page & public profile pages)
 doctorsRouter.get('/directory', getDoctorDirectoryHandler);
 doctorsRouter.get('/specializations', listSpecializationsHandler);
+doctorsRouter.get('/:id/public', getPublicDoctorProfileHandler);
+
+// All remaining doctor routes require an active authenticated session
+doctorsRouter.use('*', requireAuth, requireActiveAccount);
 
 // 2. Doctor Verification Routes (accessible to unverified doctors to submit/view their own status)
 doctorsRouter.get('/verification', requireProfile('doctor'), getVerificationStatusHandler);
@@ -31,9 +32,6 @@ adminVerificationRouter.get('/verifications', listAdminVerificationsHandler);
 adminVerificationRouter.patch('/verifications/:id/approve', approveVerificationHandler);
 adminVerificationRouter.patch('/verifications/:id/reject', rejectVerificationHandler);
 doctorsRouter.route('/admin', adminVerificationRouter);
-
-// Public doctor profile by ID (placed after /verification and /admin so static segments match first)
-doctorsRouter.get('/:id/public', getPublicDoctorProfileHandler);
 
 // 4. Doctor Self-Management Routes (strictly requires a verified doctor profile)
 const doctorSelfRouter = new Hono();

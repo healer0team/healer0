@@ -139,7 +139,13 @@ export async function getDoctorDirectoryHandler(c: Context) {
     availableToday,
   });
 
-  return c.json({ data: directory });
+  // Omit private email from public directory responses
+  const publicDirectory = directory.map(({ email: _email, ...rest }) => ({
+    ...rest,
+    email: '',
+  }));
+
+  return c.json({ data: publicDirectory });
 }
 
 export async function getPublicDoctorProfileHandler(c: Context) {
@@ -153,7 +159,8 @@ export async function getPublicDoctorProfileHandler(c: Context) {
     return c.json({ error: 'Not Found', message: 'Doctor not found.' }, 404);
   }
 
-  return c.json({ data: profile });
+  const { email: _email, ...publicProfile } = profile;
+  return c.json({ data: { ...publicProfile, email: '' } });
 }
 
 export async function listSpecializationsHandler(c: Context) {
