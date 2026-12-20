@@ -86,6 +86,35 @@ export const prescriptions = pgTable('prescriptions', {
   updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull().$onUpdate(() => new Date()),
 });
 
+// Doctor / Psychologist Verification Submissions
+export const doctorVerifications = pgTable('doctor_verifications', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  doctorId: text('doctor_id').notNull().unique().references(() => doctorProfiles.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().unique().references(() => users.id, { onDelete: 'cascade' }),
+  nid: text('nid').notNull(),
+  fullName: text('full_name').notNull(),
+  phoneNumber: text('phone_number').notNull(),
+  email: text('email').notNull(),
+  organizationName: text('organization_name').notNull(),
+  areasOfExpertise: text('areas_of_expertise').notNull(),
+  yearsOfExperience: integer('years_of_experience').notNull(),
+  cvFileName: text('cv_file_name').notNull(),
+  cvFileType: text('cv_file_type').notNull(),
+  cvFileUrl: text('cv_file_url').notNull(),
+  bscMscCertificateFileName: text('bsc_msc_certificate_file_name').notNull(),
+  bscMscCertificateFileType: text('bsc_msc_certificate_file_type').notNull(),
+  bscMscCertificateFileUrl: text('bsc_msc_certificate_file_url').notNull(),
+  trainingCertificateFileName: text('training_certificate_file_name').notNull(),
+  trainingCertificateFileType: text('training_certificate_file_type').notNull(),
+  trainingCertificateFileUrl: text('training_certificate_file_url').notNull(),
+  status: text('status').notNull().default('pending'), // pending, verified, rejected
+  rejectionReason: text('rejection_reason'),
+  reviewedBy: text('reviewed_by').references(() => users.id, { onDelete: 'set null' }),
+  reviewedAt: timestamp('reviewed_at', { mode: 'date' }),
+  createdAt: timestamp('created_at', { mode: 'date' }).defaultNow().notNull(),
+  updatedAt: timestamp('updated_at', { mode: 'date' }).defaultNow().notNull().$onUpdate(() => new Date()),
+});
+
 // Export inferred types
 export type DoctorQualification = typeof doctorQualifications.$inferSelect;
 export type NewDoctorQualification = typeof doctorQualifications.$inferInsert;
@@ -99,3 +128,5 @@ export type SessionNote = typeof sessionNotes.$inferSelect;
 export type NewSessionNote = typeof sessionNotes.$inferInsert;
 export type Prescription = typeof prescriptions.$inferSelect;
 export type NewPrescription = typeof prescriptions.$inferInsert;
+export type DoctorVerification = typeof doctorVerifications.$inferSelect;
+export type NewDoctorVerification = typeof doctorVerifications.$inferInsert;

@@ -1,25 +1,41 @@
 import { Hono } from 'hono';
-import { requireAuth } from '../../infra/middleware/auth';
-import { requireProfile } from '../../infra/middleware/profile';
+import { requireAuth, requireActiveAccount } from '../../infra/middleware/auth';
+import { requireProfile, requireVerifiedDoctor } from '../../infra/middleware/profile';
+import { requireRole } from '../../infra/middleware/role';
 import { 
   getOverviewHandler, getProfileHandler, updateProfileHandler, 
   updateSettingsHandler, addQualificationHandler, getReviewsHandler,
-  getDoctorDirectoryHandler, getPublicDoctorProfileHandler, listSpecializationsHandler 
+  getDoctorDirectoryHandler, getPublicDoctorProfileHandler, listSpecializationsHandler,
+  getVerificationStatusHandler, submitVerificationHandler, getVerificationFileHandler,
+  listAdminVerificationsHandler, approveVerificationHandler, rejectVerificationHandler,
 } from './doctors.controller';
 
 const doctorsRouter = new Hono();
 
-// All doctor routes require an active authenticated session
-doctorsRouter.use('*', requireAuth);
-
-// 1. Directory Routes (accessible to all authenticated users including patients)
+// 1. Public Directory & Profile Routes (accessible on landing page & public profile pages)
 doctorsRouter.get('/directory', getDoctorDirectoryHandler);
 doctorsRouter.get('/specializations', listSpecializationsHandler);
 doctorsRouter.get('/:id/public', getPublicDoctorProfileHandler);
 
-// 2. Doctor Self-Management Routes (strictly requires a verified doctor profile)
+// All remaining doctor routes require an active authenticated session
+doctorsRouter.use('*', requireAuth, requireActiveAccount);
+
+// 2. Doctor Verification Routes (accessible to unverified doctors to submit/view their own status)
+doctorsRouter.get('/verification', requireProfile('doctor'), getVerificationStatusHandler);
+doctorsRouter.post('/verification', requireProfile('doctor'), submitVerificationHandler);
+doctorsRouter.get('/verification/files/:verificationId/:docType', getVerificationFileHandler);
+
+// 3. Super Admin Verification Management Routes
+const adminVerificationRouter = new Hono();
+adminVerificationRouter.use('*', requireRole('super_admin'));
+adminVerificationRouter.get('/verifications', listAdminVerificationsHandler);
+adminVerificationRouter.patch('/verifications/:id/approve', approveVerificationHandler);
+adminVerificationRouter.patch('/verifications/:id/reject', rejectVerificationHandler);
+doctorsRouter.route('/admin', adminVerificationRouter);
+
+// 4. Doctor Self-Management Routes (strictly requires a verified doctor profile)
 const doctorSelfRouter = new Hono();
-doctorSelfRouter.use('*', requireProfile('doctor'));
+doctorSelfRouter.use('*', requireProfile('doctor'), requireVerifiedDoctor());
 
 doctorSelfRouter.get('/overview', getOverviewHandler);
 doctorSelfRouter.get('/profile', getProfileHandler);

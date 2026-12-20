@@ -1,7 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useSidebarStore } from "@/hooks/use-sidebar-store";
 import { usePathname } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
+import { useSession } from "@/lib/auth-client";
+import { fetchDoctorVerificationStatus } from "@/lib/api/doctor";
 import { cn } from "@/lib/utils";
 import { 
   Users, Activity, Calendar, FileText, Settings, ShieldAlert, BookOpen, ShieldCheck, HeartPulse,
@@ -11,6 +15,7 @@ import {
 } from "lucide-react";
 import { SidebarNavLink } from "./sidebar-nav-link";
 import { SidebarNavFolder, SidebarNavFolderChild } from "./sidebar-nav-folder";
+import { HealerLogo } from "./healer-logo";
 
 export type SystemRole = 'patient' | 'doctor' | 'researcher' | 'admin' | 'super_admin' | 'user';
 
@@ -67,6 +72,7 @@ export const getSidebarConfig = (role?: SystemRole | string): RoleSidebarConfig 
             children: [
               { href: '/patient/therapy', label: 'Therapy & Relaxation', icon: <HeartPulse className="w-4 h-4" /> },
               { href: '/patient/assessments', label: 'Clinical Assessments', icon: <FileText className="w-4 h-4" /> },
+              { href: '/patient/surveys', label: 'Research Surveys', icon: <ClipboardList className="w-4 h-4" /> },
             ],
           },
           { href: '/patient/appointments', label: 'Appointments & Prescriptions', icon: <Calendar className="w-4 h-4" /> },
@@ -128,6 +134,7 @@ export const getSidebarConfig = (role?: SystemRole | string): RoleSidebarConfig 
             children: [
               { href: '/patient/therapy', label: 'Therapy & Relaxation', icon: <HeartPulse className="w-4 h-4" /> },
               { href: '/patient/assessments', label: 'Clinical Assessments', icon: <FileText className="w-4 h-4" /> },
+              { href: '/patient/surveys', label: 'Research Surveys', icon: <ClipboardList className="w-4 h-4" /> },
             ],
           },
           {
@@ -180,6 +187,18 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
   const isDoctor = resolvedRole === 'doctor' || pathname.startsWith('/doctor');
   const isResearcher = resolvedRole === 'researcher' || pathname.startsWith('/researcher');
 
+  const { data: session } = useSession();
+  const sessionRole = (session?.user as { role?: string } | undefined)?.role;
+  const { data: verificationData } = useQuery({
+    queryKey: ['doctor-verification-status'],
+    queryFn: () => fetchDoctorVerificationStatus(),
+    enabled: isDoctor && !!session?.user && sessionRole !== 'super_admin',
+  });
+  const isDoctorLocked =
+    isDoctor &&
+    sessionRole !== 'super_admin' &&
+    verificationData?.data?.verificationStatus !== 'verified';
+
   // Shared navigation items renderer
   const renderNavContent = (isCollapsed: boolean) => (
     <>
@@ -205,6 +224,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
                 icon={item.icon}
                 label={item.label}
                 isCollapsed={isCollapsed}
+                locked={isDoctorLocked}
               />
             );
           })}
@@ -212,19 +232,16 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
 
         {/* Sessions Section (Grouped) */}
         {config.sessionsNav && config.sessionsNav.length > 0 && (
-          <div className={cn(
-            "pt-2 space-y-1 border-t",
-            isDoctor ? "border-slate-200/60" : "border-border/40"
-          )}>
+          <div className="pt-2 space-y-1 border-t border-border/60">
             {!isCollapsed ? (
               <span className={cn(
                 "px-3 text-[11px] font-bold uppercase tracking-wider block mb-1",
-                isDoctor ? "text-teal-700/90" : "text-muted-foreground/70"
+                isDoctor ? "text-teal-700 dark:text-teal-400" : "text-muted-foreground/70"
               )}>
                 Sessions
               </span>
             ) : (
-              <div className={cn("my-2 border-t", isDoctor ? "border-slate-200/60" : "border-border/40")} />
+              <div className="my-2 border-t border-border/60" />
             )}
             {config.sessionsNav.map((item) => (
               <SidebarNavLink 
@@ -233,6 +250,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
                 icon={item.icon}
                 label={item.label}
                 isCollapsed={isCollapsed}
+                locked={isDoctorLocked}
               />
             ))}
           </div>
@@ -241,10 +259,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
 
       {/* Pinned Footer Section */}
       {config.footerNav && config.footerNav.length > 0 && (
-        <div className={cn(
-          "p-3 border-t shrink-0 space-y-1",
-          isDoctor ? "bg-slate-50/80 border-slate-200/80" : "bg-muted/20 border-border"
-        )}>
+        <div className="p-3 border-t border-border bg-muted/25 shrink-0 space-y-1">
           {config.footerNav.map((item) => (
             <SidebarNavLink 
               key={item.href!}
@@ -252,6 +267,7 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
               icon={item.icon}
               label={item.label}
               isCollapsed={isCollapsed}
+              locked={isDoctorLocked}
             />
           ))}
         </div>
@@ -259,50 +275,32 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
     </>
   );
 
+  const renderBrandHeader = (showLabel: boolean, onNavigate?: () => void) => (
+    <Link
+      href="/"
+      onClick={onNavigate}
+      aria-label="Go to Healer landing page"
+      className="flex items-center gap-2.5 overflow-hidden rounded-lg hover:opacity-85 transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <HealerLogo variant={showLabel ? "full" : "icon"} size="sm" />
+      {showLabel && isResearcher && (
+        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-fuchsia-500/10 text-fuchsia-700 dark:text-fuchsia-300 tracking-wider uppercase border border-fuchsia-500/25 shrink-0">
+          Research
+        </span>
+      )}
+    </Link>
+  );
+
   return (
     <>
       {/* 1. Desktop Sidebar */}
       <aside className={cn(
-        "hidden md:flex flex-col transition-all duration-300 select-none shrink-0",
-        isDoctor 
-          ? "bg-white text-slate-800 border-r border-slate-200/80 shadow-xs" 
-          : isResearcher
-            ? "bg-white text-[#4a044e] border-r border-fuchsia-100 shadow-xs"
-            : "bg-card text-card-foreground border-r border-border",
+        "hidden md:flex flex-col transition-all duration-300 select-none shrink-0 bg-card text-card-foreground border-r border-border shadow-xs",
         isOpen ? "w-64" : "w-16"
       )}>
         {/* Brand Header */}
-        <div className={cn(
-          "h-14 flex items-center px-4 shrink-0 justify-between border-b",
-          isDoctor ? "border-slate-200/80" : isResearcher ? "border-fuchsia-100" : "border-border"
-        )}>
-          <div className="flex items-center gap-3 overflow-hidden">
-            <div className={cn(
-              "p-1.5 rounded-xl shrink-0 border",
-              isDoctor 
-                ? "bg-teal-50 text-teal-600 border-teal-200/70 shadow-2xs" 
-                : isResearcher
-                  ? "bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200/80 shadow-2xs"
-                  : "bg-primary/10 text-primary border-primary/20"
-            )}>
-              {isResearcher ? <FlaskConical className="w-5 h-5" /> : <HeartPulse className="w-5 h-5" />}
-            </div>
-            {isOpen && (
-              <div className="flex items-center gap-2 overflow-hidden">
-                <span className={cn(
-                  "font-bold text-lg tracking-tight truncate",
-                  isDoctor ? "text-slate-900" : isResearcher ? "text-[#4a044e]" : "text-foreground"
-                )}>
-                  Healer
-                </span>
-                {isResearcher && (
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-fuchsia-50 text-fuchsia-700 tracking-wider uppercase border border-fuchsia-200/80">
-                    Research
-                  </span>
-                )}
-              </div>
-            )}
-          </div>
+        <div className="h-14 flex items-center px-4 shrink-0 justify-between border-b border-border">
+          {renderBrandHeader(isOpen)}
         </div>
 
         {renderNavContent(!isOpen)}
@@ -319,52 +317,16 @@ export function Sidebar({ role }: { role?: SystemRole | string }) {
 
       {/* 3. Mobile Slide-Over Drawer */}
       <aside className={cn(
-        "fixed inset-y-0 left-0 z-50 flex flex-col w-72 max-w-[85vw] shadow-2xl transition-transform duration-300 ease-in-out md:hidden select-none",
-        isDoctor 
-          ? "bg-white text-slate-800 border-r border-slate-200" 
-          : isResearcher
-            ? "bg-white text-[#4a044e] border-r border-fuchsia-100"
-            : "bg-card text-card-foreground border-r border-border",
+        "fixed inset-y-0 left-0 z-50 flex flex-col w-72 max-w-[85vw] shadow-2xl transition-transform duration-300 ease-in-out md:hidden select-none bg-card text-card-foreground border-r border-border",
         isMobileOpen ? "translate-x-0" : "-translate-x-full"
       )}>
         {/* Mobile Header with Brand & Close Button */}
-        <div className={cn(
-          "h-14 flex items-center px-4 shrink-0 justify-between border-b",
-          isDoctor ? "border-slate-200/80" : isResearcher ? "border-fuchsia-100" : "border-border"
-        )}>
-          <div className="flex items-center gap-3 overflow-hidden">
-            <div className={cn(
-              "p-1.5 rounded-xl shrink-0 border",
-              isDoctor 
-                ? "bg-teal-50 text-teal-600 border-teal-200/70 shadow-2xs" 
-                : isResearcher
-                  ? "bg-fuchsia-50 text-fuchsia-600 border-fuchsia-200/80 shadow-2xs"
-                  : "bg-primary/10 text-primary border-primary/20"
-            )}>
-              {isResearcher ? <FlaskConical className="w-5 h-5" /> : <HeartPulse className="w-5 h-5" />}
-            </div>
-            <div className="flex items-center gap-2 overflow-hidden">
-              <span className={cn(
-                "font-bold text-lg tracking-tight truncate",
-                isDoctor ? "text-slate-900" : isResearcher ? "text-[#4a044e]" : "text-foreground"
-              )}>
-                Healer
-              </span>
-              {isResearcher && (
-                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-fuchsia-50 text-fuchsia-700 tracking-wider uppercase border border-fuchsia-200/80">
-                  Research
-                </span>
-              )}
-            </div>
-          </div>
+        <div className="h-14 flex items-center px-4 shrink-0 justify-between border-b border-border">
+          {renderBrandHeader(true, () => setMobileOpen(false))}
           <button
             type="button"
             onClick={() => setMobileOpen(false)}
-            className={cn(
-              "p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer",
-              isDoctor && "hover:bg-slate-100 text-slate-500 hover:text-slate-900",
-              isResearcher && "hover:bg-fuchsia-50 text-fuchsia-600 hover:text-[#4a044e]"
-            )}
+            className="p-1.5 rounded-lg hover:bg-muted text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             aria-label="Close menu"
           >
             <X className="w-5 h-5" />

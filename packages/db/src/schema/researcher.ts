@@ -68,9 +68,20 @@ export const surveyQuestions = pgTable('survey_questions', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   surveyId: text('survey_id').notNull().references(() => researchSurveys.id, { onDelete: 'cascade' }),
   questionText: text('question_text').notNull(),
-  questionType: text('question_type').notNull(), // multiple_choice, likert_scale, text, rating
+  questionType: text('question_type').notNull(), // multiple_choice, checkbox, likert_scale, text, rating
   options: jsonb('options'), // array of choice options or scale bounds
+  isRequired: boolean('is_required').default(true).notNull(),
   orderIndex: integer('order_index').default(1).notNull(),
+});
+
+// 6b. Native Survey Responses
+export const surveyResponses = pgTable('survey_responses', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  surveyId: text('survey_id').notNull().references(() => researchSurveys.id, { onDelete: 'cascade' }),
+  respondentId: text('respondent_id').references(() => users.id, { onDelete: 'set null' }),
+  respondentLabel: text('respondent_label'),
+  answers: jsonb('answers').notNull(), // Record<questionId, string | string[] | number>
+  submittedAt: timestamp('submitted_at', { mode: 'date' }).defaultNow().notNull(),
 });
 
 // 7. Research Data Collection (Table 353 in ERD)
@@ -211,6 +222,9 @@ export type NewResearchSurvey = typeof researchSurveys.$inferInsert;
 
 export type SurveyQuestion = typeof surveyQuestions.$inferSelect;
 export type NewSurveyQuestion = typeof surveyQuestions.$inferInsert;
+
+export type SurveyResponse = typeof surveyResponses.$inferSelect;
+export type NewSurveyResponse = typeof surveyResponses.$inferInsert;
 
 export type ResearchDataCollection = typeof researchDataCollection.$inferSelect;
 export type NewResearchDataCollection = typeof researchDataCollection.$inferInsert;
