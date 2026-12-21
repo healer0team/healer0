@@ -74,6 +74,43 @@ export async function getProfileHandler(c: Context) {
   return c.json({ data: profile });
 }
 
+const consultationModeOptionSchema = z.object({
+  enabled: z.boolean(),
+  fee: z.number().int().min(0).max(100000),
+});
+
+const consultationModesSchema = z.object({
+  Video: consultationModeOptionSchema,
+  Chat: consultationModeOptionSchema,
+  Physical: consultationModeOptionSchema,
+});
+
+const personalOffDateSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD'),
+  reason: z.string().max(160).optional(),
+});
+
+const updateProfileSchema = z.object({
+  specialization: z.string().max(160).optional(),
+  hospitalAffiliation: z.string().max(160).optional(),
+  bio: z.string().max(2000).optional(),
+  dutyStartTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  dutyEndTime: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  offDay: z.string().max(120).optional(),
+  availableDays: z.array(z.string()).optional(),
+  personalOffDates: z.array(personalOffDateSchema).optional(),
+  slotDurationMinutes: z.number().int().min(15).max(120).optional(),
+  customSlots: z.array(z.string().regex(/^\d{2}:\d{2}$/)).nullable().optional(),
+  consultationModes: consultationModesSchema.optional(),
+  visitFee: z.number().int().min(0).max(100000).optional(),
+});
+
+const updateSettingsSchema = updateProfileSchema.extend({
+  autoAcceptBooking: z.boolean().optional(),
+  notificationEnabled: z.boolean().optional(),
+  language: z.string().max(20).optional(),
+});
+
 export async function updateProfileHandler(c: Context) {
   const user = c.get('user');
   if (user.role === 'super_admin') {
@@ -86,7 +123,17 @@ export async function updateProfileHandler(c: Context) {
     );
   }
   const body = await c.req.json();
-  const updated = await updateDoctorProfileService(user.id, body);
+  const parsed = updateProfileSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: 'ValidationError',
+        message: parsed.error.issues[0]?.message || 'Invalid profile configuration.',
+      },
+      400
+    );
+  }
+  const updated = await updateDoctorProfileService(user.id, parsed.data);
   return c.json({ data: updated });
 }
 
@@ -102,7 +149,17 @@ export async function updateSettingsHandler(c: Context) {
     );
   }
   const body = await c.req.json();
-  const updated = await updateDoctorSettingsService(user.id, body);
+  const parsed = updateSettingsSchema.safeParse(body);
+  if (!parsed.success) {
+    return c.json(
+      {
+        error: 'ValidationError',
+        message: parsed.error.issues[0]?.message || 'Invalid settings configuration.',
+      },
+      400
+    );
+  }
+  const updated = await updateDoctorSettingsService(user.id, parsed.data);
   return c.json({ data: updated });
 }
 
@@ -128,15 +185,35 @@ export async function getReviewsHandler(c: Context) {
   return c.json({ data: reviews });
 }
 
+const directoryQuerySchema = z.object({
+  search: z.string().optional(),
+  specialization: z.string().optional(),
+  availableToday: z.enum(['true', 'false']).optional(),
+  sort: z.enum(['visited', 'rating', 'experience', 'fee', 'available', 'name']).optional(),
+});
+
 export async function getDoctorDirectoryHandler(c: Context) {
-  const search = c.req.query('search');
-  const specialization = c.req.query('specialization');
-  const availableToday = c.req.query('availableToday') === 'true';
+  const user = c.get('user');
+  const parsed = directoryQuerySchema.safeParse({
+    search: c.req.query('search'),
+    specialization: c.req.query('specialization'),
+    availableToday: c.req.query('availableToday'),
+    sort: c.req.query('sort'),
+  });
+
+  if (!parsed.success) {
+    return c.json(
+      { error: 'Validation Error', message: 'Invalid directory query parameters.' },
+      400
+    );
+  }
 
   const directory = await getDoctorDirectoryService({
-    search,
-    specialization,
-    availableToday,
+    search: parsed.data.search,
+    specialization: parsed.data.specialization,
+    availableToday: parsed.data.availableToday === 'true',
+    sort: parsed.data.sort,
+    patientUserId: user?.id,
   });
 
   // Omit private email from public directory responses

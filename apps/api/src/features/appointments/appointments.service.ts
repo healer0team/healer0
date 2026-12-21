@@ -18,7 +18,18 @@ import {
   gte,
   lte,
   ne,
+  type ConsultationModesConfig,
+  type PersonalOffDate,
 } from '@healer/db';
+import {
+  deriveBaseVisitFee,
+  deriveOffDayLabel,
+  findPersonalOffDate,
+  formatLocalDateStr,
+  normalizePersonalOffDates,
+  resolveAvailableDays,
+  resolveConsultationModes,
+} from '../doctors/doctors-schedule.utils';
 
 export interface TimeSlot {
   time: string;           // "09:00"
@@ -38,9 +49,16 @@ export interface DoctorAvailabilityResult {
   date: string;
   dayOfWeek: string;
   isOffDay: boolean;
+  isPersonalOffDate?: boolean;
+  offDayReason?: string;
   offDayName: string;
   dutyStartTime: string;
   dutyEndTime: string;
+  slotDurationMinutes: number;
+  visitFee: number;
+  consultationModes: ConsultationModesConfig;
+  availableDays: string[];
+  personalOffDates: PersonalOffDate[];
   slots: TimeSlot[];
 }
 
@@ -242,27 +260,55 @@ export type CreateAppointmentPayload = {
 
 export const AppointmentsService = {
   async createAppointment(patientUserId: string, payload: CreateAppointmentPayload) {
-    // Verify target doctor exists
+    // Verify target doctor exists and is not a demo/admin profile
     const doctorProfile = await db.query.doctorProfiles.findFirst({
-      where: or(
-        eq(doctorProfiles.userId, payload.doctorId),
-        eq(doctorProfiles.id, payload.doctorId)
+      where: and(
+        or(
+          eq(doctorProfiles.userId, payload.doctorId),
+          eq(doctorProfiles.id, payload.doctorId)
+        ),
+        eq(doctorProfiles.isDemo, false)
       ),
       columns: { id: true, userId: true },
     });
     if (!doctorProfile) return null;
 
-    // Check doctor duty hours and off-day constraints
+    const targetDoctorUser = await db.query.users.findFirst({
+      where: eq(users.id, doctorProfile.userId),
+      columns: { role: true },
+    });
+    if (!targetDoctorUser || targetDoctorUser.role === 'super_admin' || targetDoctorUser.role === 'admin') {
+      return null;
+    }
+
+    // Check doctor duty hours, weekly available days, personal off dates, consultation mode, and slots
     const settings = await db.query.doctorSettings.findFirst({
       where: eq(doctorSettings.doctorId, doctorProfile.id),
     });
     const apptDate = new Date(payload.appointmentDate);
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const dayName = dayNames[apptDate.getDay()];
-    const offDay = settings?.offDay || 'Sunday';
+    const apptDateStr = formatLocalDateStr(apptDate);
+    const availableDays = resolveAvailableDays(settings?.availableDays, settings?.offDay);
+    const personalOff = findPersonalOffDate(settings?.personalOffDates, apptDateStr);
 
-    if (offDay.toLowerCase().includes(dayName.toLowerCase())) {
+    if (personalOff) {
+      throw new Error(
+        `Psychologist is unavailable on ${apptDateStr} (${personalOff.reason || 'Personal day off'}). Please choose another date.`
+      );
+    }
+
+    const isWorkingDay = availableDays.some((d) => d.toLowerCase() === dayName.toLowerCase());
+    if (!isWorkingDay) {
       throw new Error(`Doctor is off duty on ${dayName}. Please choose another date.`);
+    }
+
+    const consultationModes = resolveConsultationModes(
+      settings?.consultationModes,
+      settings?.visitFee ?? 1500
+    );
+    if (!consultationModes[payload.consultationType]?.enabled) {
+      throw new Error(`${payload.consultationType} consultations are not enabled for this psychologist.`);
     }
 
     const dutyStart = settings?.dutyStartTime || '08:00';
@@ -270,9 +316,14 @@ export const AppointmentsService = {
     const [startH, startM] = dutyStart.split(':').map(Number);
     const [endH, endM] = dutyEnd.split(':').map(Number);
     const apptMinutes = apptDate.getHours() * 60 + apptDate.getMinutes();
-    const duration = payload.sessionDurationMinutes ?? 45;
+    const duration = payload.sessionDurationMinutes ?? settings?.slotDurationMinutes ?? 45;
 
-    if (apptMinutes < startH * 60 + startM || apptMinutes + duration > endH * 60 + endM) {
+    if (Array.isArray(settings?.customSlots) && settings.customSlots.length > 0) {
+      const slotTimeStr = `${String(apptDate.getHours()).padStart(2, '0')}:${String(apptDate.getMinutes()).padStart(2, '0')}`;
+      if (!settings.customSlots.includes(slotTimeStr)) {
+        throw new Error('Selected time slot is not enabled in this psychologist’s schedule.');
+      }
+    } else if (apptMinutes < startH * 60 + startM || apptMinutes + duration > endH * 60 + endM) {
       throw new Error(`Appointment must fall within doctor's duty hours (${dutyStart} - ${dutyEnd}).`);
     }
 
@@ -1061,6 +1112,10 @@ export const AppointmentsService = {
 
   async listVerifiedDoctors() {
     const doctors = await db.query.doctorProfiles.findMany({
+      where: and(
+        eq(doctorProfiles.verificationStatus, 'verified'),
+        eq(doctorProfiles.isDemo, false)
+      ),
       columns: { id: true, userId: true, specialization: true, hospitalAffiliation: true },
     });
 
@@ -1069,20 +1124,37 @@ export const AppointmentsService = {
     const userIds = doctors.map((d) => d.userId);
     const doctorUsers = await db.query.users.findMany({
       where: inArray(users.id, userIds),
-      columns: { id: true, name: true, email: true, image: true },
+      columns: { id: true, name: true, email: true, image: true, role: true },
     });
 
-    const userMap = new Map(doctorUsers.map((u) => [u.id, u]));
+    const eligibleUsers = doctorUsers.filter(
+      (u) => u.role !== 'super_admin' && u.role !== 'admin'
+    );
+    const userMap = new Map(eligibleUsers.map((u) => [u.id, u]));
+    const eligibleDoctors = doctors.filter((d) => userMap.has(d.userId));
 
-    const profileIds = doctors.map((d) => d.id);
-    const settingsList = await db.query.doctorSettings.findMany({
-      where: inArray(doctorSettings.doctorId, profileIds),
-    });
+    const profileIds = eligibleDoctors.map((d) => d.id);
+    const settingsList = profileIds.length > 0
+      ? await db.query.doctorSettings.findMany({
+          where: inArray(doctorSettings.doctorId, profileIds),
+        })
+      : [];
     const settingsMap = new Map(settingsList.map((s) => [s.doctorId, s]));
 
-    return doctors.map((d) => {
+    return eligibleDoctors.map((d) => {
       const user = userMap.get(d.userId);
       const settings = settingsMap.get(d.id);
+      const availableDays = resolveAvailableDays(settings?.availableDays, settings?.offDay);
+      const offDay = settings?.availableDays?.length
+        ? deriveOffDayLabel(availableDays)
+        : settings?.offDay || 'Sunday';
+      const personalOffDates = normalizePersonalOffDates(settings?.personalOffDates);
+      const consultationModes = resolveConsultationModes(
+        settings?.consultationModes,
+        settings?.visitFee ?? 1500
+      );
+      const visitFee = deriveBaseVisitFee(consultationModes, settings?.visitFee ?? 1500);
+
       return {
         doctorId: d.userId,
         profileId: d.id,
@@ -1093,7 +1165,13 @@ export const AppointmentsService = {
         hospitalAffiliation: d.hospitalAffiliation,
         dutyStartTime: settings?.dutyStartTime || '08:00',
         dutyEndTime: settings?.dutyEndTime || '17:00',
-        offDay: settings?.offDay || 'Sunday',
+        offDay,
+        availableDays,
+        personalOffDates,
+        slotDurationMinutes: settings?.slotDurationMinutes ?? 45,
+        customSlots: Array.isArray(settings?.customSlots) ? settings.customSlots : null,
+        consultationModes,
+        visitFee,
         bio: settings?.bio || '',
       };
     });
@@ -1105,9 +1183,12 @@ export const AppointmentsService = {
     durationMinutes = 45
   ): Promise<DoctorAvailabilityResult> {
     const doctorProfile = await db.query.doctorProfiles.findFirst({
-      where: or(
-        eq(doctorProfiles.userId, doctorId),
-        eq(doctorProfiles.id, doctorId)
+      where: and(
+        or(
+          eq(doctorProfiles.userId, doctorId),
+          eq(doctorProfiles.id, doctorId)
+        ),
+        eq(doctorProfiles.isDemo, false)
       ),
       columns: { id: true, userId: true, specialization: true, hospitalAffiliation: true },
     });
@@ -1117,8 +1198,11 @@ export const AppointmentsService = {
 
     const doctorUser = await db.query.users.findFirst({
       where: eq(users.id, doctorProfile.userId),
-      columns: { name: true, image: true },
+      columns: { name: true, image: true, role: true },
     });
+    if (!doctorUser || doctorUser.role === 'super_admin' || doctorUser.role === 'admin') {
+      throw new Error('Doctor profile not found');
+    }
 
     const settings = await db.query.doctorSettings.findFirst({
       where: eq(doctorSettings.doctorId, doctorProfile.id),
@@ -1126,7 +1210,21 @@ export const AppointmentsService = {
 
     const dutyStartTime = settings?.dutyStartTime || '08:00';
     const dutyEndTime = settings?.dutyEndTime || '17:00';
-    const offDay = settings?.offDay || 'Sunday';
+    const availableDays = resolveAvailableDays(settings?.availableDays, settings?.offDay);
+    const offDay = settings?.availableDays?.length
+      ? deriveOffDayLabel(availableDays)
+      : settings?.offDay || 'Sunday';
+    const personalOffDates = normalizePersonalOffDates(settings?.personalOffDates);
+    const slotDurationMinutes = settings?.slotDurationMinutes ?? durationMinutes ?? 45;
+    const consultationModes = resolveConsultationModes(
+      settings?.consultationModes,
+      settings?.visitFee ?? 1500
+    );
+    const visitFee = deriveBaseVisitFee(consultationModes, settings?.visitFee ?? 1500);
+    const customSlotSet =
+      Array.isArray(settings?.customSlots) && settings.customSlots.length > 0
+        ? new Set(settings.customSlots)
+        : null;
 
     // Parse YYYY-MM-DD
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -1134,7 +1232,9 @@ export const AppointmentsService = {
     const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     const dayOfWeek = dayNames[targetDate.getDay()];
 
-    const isOffDay = offDay.toLowerCase().includes(dayOfWeek.toLowerCase());
+    const personalOff = findPersonalOffDate(personalOffDates, dateStr);
+    const isWeeklyOff = !availableDays.some((day) => day.toLowerCase() === dayOfWeek.toLowerCase());
+    const isOffDay = isWeeklyOff || Boolean(personalOff);
 
     const doctorName = doctorUser?.name
       ? (doctorUser.name.startsWith('Dr.') ? doctorUser.name : `Dr. ${doctorUser.name}`)
@@ -1150,9 +1250,16 @@ export const AppointmentsService = {
         date: dateStr,
         dayOfWeek,
         isOffDay: true,
+        isPersonalOffDate: Boolean(personalOff),
+        offDayReason: personalOff?.reason || (isWeeklyOff ? `Regular weekly off day (${dayOfWeek})` : undefined),
         offDayName: offDay,
         dutyStartTime,
         dutyEndTime,
+        slotDurationMinutes,
+        visitFee,
+        consultationModes,
+        availableDays,
+        personalOffDates,
         slots: [],
       };
     }
@@ -1184,18 +1291,39 @@ export const AppointmentsService = {
     const now = new Date();
     const slots: TimeSlot[] = [];
 
-    for (let current = startMinutes; current + durationMinutes <= endMinutes; current += durationMinutes) {
-      const slotHour = Math.floor(current / 60);
-      const slotMinute = current % 60;
+    // Build chronological list of slot start times:
+    // If the psychologist customized slots (including individually added times), use them directly.
+    // Otherwise, auto-generate from dutyStartTime..dutyEndTime by slotDurationMinutes.
+    const slotTimesToRender: string[] = customSlotSet
+      ? Array.from(customSlotSet).sort()
+      : (() => {
+          const generated: string[] = [];
+          for (
+            let current = startMinutes;
+            current + slotDurationMinutes <= endMinutes;
+            current += slotDurationMinutes
+          ) {
+            const slotHour = Math.floor(current / 60);
+            const slotMinute = current % 60;
+            generated.push(
+              `${slotHour.toString().padStart(2, '0')}:${slotMinute.toString().padStart(2, '0')}`
+            );
+          }
+          return generated;
+        })();
+
+    for (const time24 of slotTimesToRender) {
+      const [slotHour, slotMinute] = time24.split(':').map(Number);
+      if (Number.isNaN(slotHour) || Number.isNaN(slotMinute)) continue;
 
       const slotStart = new Date(y, m - 1, d, slotHour, slotMinute, 0, 0);
-      const slotEnd = new Date(slotStart.getTime() + durationMinutes * 60000);
+      const slotEnd = new Date(slotStart.getTime() + slotDurationMinutes * 60000);
 
       const isPast = slotStart.getTime() <= now.getTime();
 
       const hasConflict = existingAppts.some((appt) => {
         const apptStart = new Date(appt.appointmentDate).getTime();
-        const apptDuration = appt.sessionDurationMinutes || durationMinutes;
+        const apptDuration = appt.sessionDurationMinutes || slotDurationMinutes;
         const apptEnd = apptStart + apptDuration * 60000;
         return slotStart.getTime() < apptEnd && slotEnd.getTime() > apptStart;
       });
@@ -1203,13 +1331,12 @@ export const AppointmentsService = {
       const displayHour = slotHour % 12 === 0 ? 12 : slotHour % 12;
       const ampm = slotHour >= 12 ? 'PM' : 'AM';
       const formattedTime = `${displayHour}:${slotMinute.toString().padStart(2, '0')} ${ampm}`;
-      const time24 = `${slotHour.toString().padStart(2, '0')}:${slotMinute.toString().padStart(2, '0')}`;
 
       slots.push({
         time: time24,
         formattedTime,
         isoDateTime: slotStart.toISOString(),
-        durationMinutes,
+        durationMinutes: slotDurationMinutes,
         isAvailable: !isPast && !hasConflict,
         reason: isPast ? 'Past time' : hasConflict ? 'Already booked' : undefined,
       });
@@ -1224,9 +1351,15 @@ export const AppointmentsService = {
       date: dateStr,
       dayOfWeek,
       isOffDay: false,
+      isPersonalOffDate: false,
       offDayName: offDay,
       dutyStartTime,
       dutyEndTime,
+      slotDurationMinutes,
+      visitFee,
+      consultationModes,
+      availableDays,
+      personalOffDates,
       slots,
     };
   },
