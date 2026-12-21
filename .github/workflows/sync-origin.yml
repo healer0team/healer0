@@ -1,0 +1,50 @@
+name: Sync from origin
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-origin-main
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout healer0team/healer0 main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.SYNC_PAT || github.token }}
+
+      - name: Fetch and merge upstream origin/main
+        env:
+          ORIGIN_PAT: ${{ secrets.ORIGIN_PAT }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -n "$ORIGIN_PAT" ]; then
+            UPSTREAM_URL="https://x-access-token:${ORIGIN_PAT}@github.com/shahriarkhansakib/healer0.git"
+          else
+            UPSTREAM_URL="https://github.com/shahriarkhansakib/healer0.git"
+          fi
+
+          git remote add upstream "$UPSTREAM_URL"
+          git fetch upstream main
+
+          NEW_COMMITS=$(git rev-list --count HEAD..upstream/main)
+          if [ "$NEW_COMMITS" -eq 0 ]; then
+            echo "Already up to date with upstream/main."
+            exit 0
+          fi
+
+          echo "Found $NEW_COMMITS new commit(s) on upstream/main. Merging..."
+          git merge --no-edit upstream/main
+          git push origin main
