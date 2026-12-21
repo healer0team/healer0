@@ -274,7 +274,7 @@ export async function getDoctorDirectoryService(filters?: {
   const [doctorUsers, settingsList, qualificationsList, reviewsList] = await Promise.all([
     db.query.users.findMany({
       where: inArray(users.id, userIds),
-      columns: { id: true, name: true, email: true, image: true },
+      columns: { id: true, name: true, email: true, image: true, role: true },
     }),
     db.query.doctorSettings.findMany({
       where: inArray(doctorSettings.doctorId, profileIds),
@@ -309,7 +309,9 @@ export async function getDoctorDirectoryService(filters?: {
   const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
   const todayDayName = dayNames[new Date().getDay()];
 
-  let directory: DoctorDirectoryItem[] = doctors.map((d) => {
+  let directory: DoctorDirectoryItem[] = doctors
+    .filter((d) => userMap.get(d.userId)?.role !== 'super_admin')
+    .map((d) => {
     const user = userMap.get(d.userId);
     const settings = settingsMap.get(d.id);
     const quals = qualsMap.get(d.id) || [];
