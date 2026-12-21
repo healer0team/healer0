@@ -33,6 +33,26 @@ function getInitials(name: string): string {
   );
 }
 
+function getProfessionalTags(doctor: DoctorProfileData): string[] {
+  const tags: string[] = [];
+  if (doctor.specialization) {
+    doctor.specialization
+      .split(/\s*(?:&|,|\/)\s*/)
+      .map((part) => part.trim())
+      .filter(Boolean)
+      .forEach((part) => {
+        if (!tags.includes(part)) tags.push(part);
+      });
+  }
+  if (Array.isArray(doctor.qualifications) && doctor.qualifications.length > 0) {
+    const degree = doctor.qualifications[0]?.degree?.trim();
+    if (degree && !tags.includes(degree)) {
+      tags.push(degree);
+    }
+  }
+  return tags;
+}
+
 export function PsychologistsDirectorySection() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSpecialization, setSelectedSpecialization] = useState<string>("all");
@@ -150,12 +170,6 @@ export function PsychologistsDirectorySection() {
                   : "bg-card text-foreground border-border hover:bg-muted/60"
               )}
             >
-              <span
-                className={cn(
-                  "w-2 h-2 rounded-full",
-                  onlyAvailableToday ? "bg-primary-foreground" : "bg-emerald-500"
-                )}
-              />
               On Duty Today
             </button>
           </div>
@@ -249,75 +263,46 @@ export function PsychologistsDirectorySection() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
             {filteredDoctors.map((doctor: DoctorProfileData) => {
+              const profileHref = `/psychologists/${encodeURIComponent(doctor.profileId)}`;
+              const tags = getProfessionalTags(doctor);
               const topQualification =
                 Array.isArray(doctor.qualifications) && doctor.qualifications.length > 0
                   ? doctor.qualifications[0]
                   : null;
 
               return (
-                <Link
+                <div
                   key={doctor.profileId}
-                  href={`/psychologists/${encodeURIComponent(doctor.profileId)}`}
-                  className="group rounded-3xl border border-border bg-card p-6 flex flex-col justify-between gap-5 transition-colors hover:border-primary/50 hover:bg-card/90 shadow-2xs hover:shadow-md"
+                  className="h-full rounded-3xl border border-border bg-card p-6 flex flex-col justify-between gap-5 transition-colors hover:border-primary/50 shadow-2xs hover:shadow-md"
                 >
                   <div className="space-y-4">
-                    {/* Top Row: Avatar, Name, Rating */}
+                    {/* Top Header: Bigger Portrait + Rating */}
                     <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3.5 min-w-0">
+                      <Link href={profileHref} className="group block shrink-0">
                         {doctor.image ? (
                           <img
                             src={doctor.image}
                             alt={doctor.name}
-                            className="w-12 h-12 rounded-2xl object-cover border border-border shrink-0"
+                            className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover object-top border border-border"
                           />
                         ) : (
-                          <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-sm shrink-0">
+                          <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-primary/10 text-primary border border-primary/20 flex items-center justify-center font-bold text-2xl">
                             {getInitials(doctor.name)}
                           </div>
                         )}
+                      </Link>
 
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5">
-                            <h3 className="text-base font-bold text-foreground truncate group-hover:text-primary transition-colors">
-                              {doctor.name}
-                            </h3>
-                            <ShieldCheck
-                              className="w-4 h-4 text-primary shrink-0"
-                              aria-label="Verified Clinician"
-                            />
-                          </div>
-                          <p className="text-xs font-medium text-primary truncate">
-                            {doctor.specialization}
-                          </p>
+                      <div className="flex flex-col items-end gap-2 shrink-0">
+                        <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-background border border-border text-xs font-semibold">
+                          <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
+                          <span>{doctor.averageRating}</span>
                         </div>
-                      </div>
-
-                      <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-background border border-border text-xs font-semibold shrink-0">
-                        <Star className="w-3.5 h-3.5 fill-amber-500 text-amber-500" />
-                        <span>{doctor.averageRating}</span>
-                      </div>
-                    </div>
-
-                    {/* Clinic & Duty Meta */}
-                    <div className="space-y-1.5 text-xs text-muted-foreground">
-                      {doctor.hospitalAffiliation && (
-                        <p className="flex items-center gap-1.5 truncate">
-                          <MapPin className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">{doctor.hospitalAffiliation}</span>
-                        </p>
-                      )}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5">
-                          <Clock className="w-3.5 h-3.5 shrink-0" />
-                          {doctor.dutyStartTime} – {doctor.dutyEndTime}
-                        </span>
                         {doctor.isAvailableToday ? (
-                          <span className="inline-flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 font-semibold">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          <span className="inline-flex items-center text-xs text-emerald-600 dark:text-emerald-400 font-semibold">
                             On Duty
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 text-muted-foreground">
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
                             <CalendarOff className="w-3 h-3" />
                             Off {doctor.offDay}
                           </span>
@@ -325,16 +310,57 @@ export function PsychologistsDirectorySection() {
                       </div>
                     </div>
 
-                    {/* Bio */}
-                    <p className="text-sm text-muted-foreground leading-relaxed line-clamp-2">
-                      {doctor.bio}
-                    </p>
+                    {/* Full Name (never truncated) & Specialization */}
+                    <Link href={profileHref} className="group block space-y-1">
+                      <div className="flex items-start gap-1.5">
+                        <h3 className="text-lg font-bold text-foreground leading-snug group-hover:text-primary transition-colors">
+                          {doctor.name}
+                        </h3>
+                        <ShieldCheck
+                          className="w-4 h-4 text-primary shrink-0 mt-1"
+                          aria-label="Verified Clinician"
+                        />
+                      </div>
+                      <p className="text-xs font-medium text-primary leading-relaxed">
+                        {doctor.specialization}
+                      </p>
+                    </Link>
+
+                    {/* Real-world Professional Tags */}
+                    {tags.length > 0 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {tags.map((tag) => (
+                          <span
+                            key={tag}
+                            className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium bg-background border border-border text-foreground/85"
+                          >
+                            {tag}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Clinic & Duty Meta */}
+                    <div className="space-y-1.5 text-xs text-muted-foreground">
+                      {doctor.hospitalAffiliation && (
+                        <p className="flex items-start gap-1.5">
+                          <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                          <span className="leading-relaxed">{doctor.hospitalAffiliation}</span>
+                        </p>
+                      )}
+                      <div className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          {doctor.dutyStartTime} – {doctor.dutyEndTime}
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Footer */}
                   <div className="pt-4 border-t border-border/70 flex items-center justify-between gap-3">
                     {topQualification ? (
-                      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground truncate">
+                      <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground min-w-0">
                         <GraduationCap className="w-3.5 h-3.5 text-primary shrink-0" />
                         <span className="truncate">{topQualification.degree}</span>
                       </span>
@@ -344,12 +370,15 @@ export function PsychologistsDirectorySection() {
                       </span>
                     )}
 
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-primary shrink-0">
-                      View Profile
+                    <Link
+                      href={profileHref}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline shrink-0"
+                    >
+                      View Bio
                       <ArrowRight className="w-3.5 h-3.5" />
-                    </span>
+                    </Link>
                   </div>
-                </Link>
+                </div>
               );
             })}
           </div>
