@@ -196,7 +196,14 @@ export async function submitDoctorVerification(formData: FormData) {
   });
 
   if (!res.ok) {
-    const error = await res.json().catch(() => ({ message: 'Verification submission failed' }));
+    if (res.status === 413) {
+      throw new Error(
+        'Uploaded files exceed the 4.5 MB total request limit. Please use smaller or compressed PDFs/images.'
+      );
+    }
+    const error = await res
+      .json()
+      .catch(() => ({ message: `Verification submission failed (HTTP ${res.status})` }));
     throw new Error(error.message || `API error: ${res.status}`);
   }
 
